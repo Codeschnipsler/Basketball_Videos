@@ -47,7 +47,7 @@ for i in range(n):
     med = np.median(fy)
     keep = np.abs(fy - med) < outl
     if persist > 0:
-        keep |= np.array([near(i - 1, y) and near(i + 1, y) for y in fy])
+        keep |= np.array([bool(near(i - 1, y) and near(i + 1, y)) for y in fy], bool)
     if keep.sum() >= 2:
         fy, fp = fy[keep], fp[keep]
     yaw_lo[i], yaw_hi[i] = fy.min(), fy.max()

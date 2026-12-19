@@ -15,14 +15,19 @@ FR = 30000 / 1001                      # output frame rate (29.97)
 POINTS = {"2PT": 2, "3PT": 3, "FT": 1}
 
 CAMERA_DEFAULTS = {
-    "margin_deg": 12.0,        # added to the players' spread
-    "span_factor": 1.1,        # players' spread is multiplied by this
+    # tuned 12/2026 against fast breaks (runner left the frame): wider margin, look ahead,
+    # keep a runner far from the group, zoom out fast / in slowly.  Values of the first game
+    # (6.12.2026): margin_deg 12, span_factor 1.1, persist_deg 0, lead_s 0, zoom_in_s None
+    "margin_deg": 20.0,        # added to the players' spread
+    "span_factor": 1.25,       # players' spread is multiplied by this
     "hfov_min_deg": 50.0, "hfov_max_deg": 95.0,
-    "outlier_deg": 45.0,       # players further than this from the median yaw are ignored
-    "yaw_sigma_s": 1.2, "pitch_sigma_s": 2.0, "span_sigma_s": 2.0, "hfov_sigma_s": 1.0,
-    "zoom_out_s": None,        # if set: asymmetric zoom smoothing (out fast, in slow), see camera.py
-    "zoom_in_s": None,
-    "lead_s": 0.0,             # look ahead: widen the view to where players will be in lead_s
+    "outlier_deg": 45.0,       # players further than this from the median yaw are ignored ...
+    "persist_deg": 8.0,        # ... unless also seen (within this) in the frames before and after
+    "lead_s": 1.5,             # look ahead: the view contains where the players are in the next lead_s
+    "zoom_in_s": 4.0,          # a wide view is held this long before zooming in again (None = symmetric)
+    "zoom_out_s": 0.8,         # smoothing of the zoom (with zoom_in_s)
+    "yaw_sigma_s": 1.2, "pitch_sigma_s": 2.0, "span_sigma_s": 2.0,
+    "hfov_sigma_s": 1.0,       # smoothing of the zoom without zoom_in_s
     "foot_frac": 0.38,         # lowest foot at 0.5 + foot_frac of the frame height
 }
 SCOREBOARD_DEFAULTS = {"x": 846, "y": 906, "w": 48, "h": 36,

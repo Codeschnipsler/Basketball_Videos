@@ -91,8 +91,12 @@ Optional: `"camera": {...}` (Zoom-Parameter, Vorgaben in `bb/game.py` → `CAMER
 
 ## Erkenntnisse aus dem ersten Spiel
 
-- **Zoom:** bei Fast Breaks lief der Ballführende aus dem Bild → mehr Rand, vorausschauender und
-  asymmetrischer Zoom (`camera` in game.json).
+- **Zoom:** bei Fast Breaks lief der Ballführende aus dem Bild. Seit 12/2026: Rand 20° statt 12°,
+  Spreizung × 1,25 statt 1,1, Läufer weit vor der Gruppe werden nicht mehr als Ausreißer verworfen,
+  1,5 s Vorausschau, schnell raus- und langsam (4 s) reinzoomen. In der Simulation
+  (`python tools/zoomsim.py`) ist der Läufer damit in 98 % statt 30 % der Bilder zu sehen – am echten
+  Video mit **Probeclip** prüfen. Werte des ersten Spiels: `"camera": {"margin_deg": 12, "span_factor": 1.1,
+  "persist_deg": 0, "lead_s": 0, "zoom_in_s": null}`.
 - **Scoreboard-Verzug:** Punkte erscheinen ~3–4 s nach dem Korb (Median 3,4 s) → `LAG = 3.0` in `sync.py`.
 - **Prüfung:** Mit korrekten Achtelgrenzen lagen 23 von 33 scoreboard-zugeordneten Körben
   innerhalb 5 s; die rein geschätzten („model“, gelb) lagen bis 55 s daneben → gelbe Marker mitprüfen.
