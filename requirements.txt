@@ -1,0 +1,8 @@
+# torch mit CUDA separat nach Anleitung von pytorch.org installieren
+torch
+ultralytics
+opencv-python
+numpy
+scipy
+matplotlib
+pillow

@@ -1,0 +1,23 @@
+# Videos und Zwischenergebnisse (bleiben lokal)
+*.insv
+*.lrv
+*.LRV
+*.mp4
+*.mov
+*.npz
+*.npy
+*.raw
+*.edl
+*.fcpxml
+*.log
+out/
+ovl/
+# Modellgewichte (yolov8m.pt liegt lokal neben detect.py)
+*.pt
+# Personenbezogene Daten (Namen der Kinder) – nicht ins öffentliche Repo
+games/*/roster.json
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
