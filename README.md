@@ -4,45 +4,96 @@ Aus einer Insta360-Aufnahme (Dual-Fisheye, nur linke Linse) wird ein 2D-Video im
 mit virtueller Kamera, Scoreboard-Overlay, Statistik-Einblendungen und Resolve-Timeline.
 Erstes Spiel: Kettwig – MTG, U12, 6.12.2026.
 
+## Einrichten (einmalig, Windows)
+
+```
+cd Basketball_Videos
+python -m venv venv
+venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124
+venv\Scripts\pip install -r requirements.txt
+```
+
+ffmpeg (mit NVENC) muss im PATH sein. `yolov8m.pt` nach `bb/` legen (sonst lädt ultralytics es
+beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
+
+## Ablauf mit der Oberfläche
+
+1. **Neues Spiel…** – Ordner anlegen (z. B. neben den Videos). Dort landen `game.json`, Spielbericht,
+   Screenshots, Korrekturen; Arbeits- und Ausgabeordner sind einstellbar.
+2. **Spiel** – Titel, Halle, Spielabschnitte (U12: 8 × 5 min Achtel), eigenes Team.
+3. **Teams** – Verein auswählen oder neu eintragen (Name, Kürzel wie im Spielbericht, Farbe, Logo)
+   und „Als Verein speichern“ → beim nächsten Spiel nur noch auswählen.
+4. **Videos** – die `.insv`-Dateien in Reihenfolge; *Start* = Sekunde, ab der die Kamera fest steht;
+   *Abschnitte* = welche Achtel im Video liegen (z. B. 1-4 / 5-8).
+5. **Spieldaten** – Spielbericht-CSV, Statistik je Achtel (`achtel.json`), Kader (`roster.json`),
+   Screenshots aus der DBB-App, Korrekturen.
+6. **Neue Halle?** „Halle einrichten…“: Spielfeld im Panorama umklicken, Anzeigetafel im Fisheye anklicken.
+7. **Ausführen → Bis zur Kontrolle ausführen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange).
+   Abbrechen und erneut starten ist jederzeit möglich – fertige Schritte werden übersprungen.
+8. **Kontrolle in Resolve:** `<Titel> Timeline.fcpxml` importieren, Achtel-Grenzen (grün/rot) und
+   Körbe prüfen – besonders gelbe Marker (nur geschätzt) – und verschieben. Dann Timeline-Marker als EDL
+   exportieren.
+9. **Nach Kontrolle fertigstellen…** → EDL wählen: Scoreboard-Overlays, Timeline und Marker werden neu erzeugt.
+
+**Probeclip…** rendert einen kurzen Ausschnitt mit den aktuellen Kamera-Einstellungen
+(`work/preview_<Teil>.mp4`), z. B. um den Zoom an einem Fast Break zu prüfen.
+
+## Ohne Oberfläche
+
+```
+python bb/run.py games/<spiel>                    # bis zur Kontrolle
+python bb/run.py games/<spiel> --finish korr.edl  # nach der Kontrolle
+python bb/run.py games/<spiel> --preview 1 600 60 # Probeclip Teil 1 ab 600 s, 60 s lang
+python bb/run.py games/<spiel> --list             # Schritte anzeigen; --redo cam1,render1 / --force
+```
+
+Jeder Schritt läuft nur, wenn seine Ergebnisse fehlen oder sich etwas geändert hat, von dem er abhängt
+(Eingabedateien, betroffener Teil der `game.json`). Logs: `work/logs/`.
+
 ## Ordner
 
 | Ordner | Inhalt |
 |---|---|
-| `bb/` | Pipeline-Skripte (alle importieren ggf. `geo.py` aus demselben Ordner) + `court.json` der Halle Kettwig |
-| `games/<datum>_<heim>-<gast>/` | Daten pro Spiel: `overrides.json` (Korrekturen für `sync.py`), `achtel.json` (Ergebnis/Einsatzzeiten pro Achtel), `roster.json` (lokal, **nicht** im Repo) |
-| `assets/logos/` | Vereinslogos (PNG mit Alpha) |
+| `bb/` | Skripte: `gui.py` (Oberfläche), `run.py` (Ablauf), `game.py` (Konfiguration), Pipeline-Schritte |
+| `games/<spiel>/` | pro Spiel: `game.json`, `overrides.json`, `achtel.json`; lokal (nicht im Repo): `pbp.csv`, `roster.json`, `screenshots/`, `work/`, `output/` |
+| `clubs/<id>/` | Vereine: `club.json` (Name, Kürzel, Farbe, Kartenfarben) + Logo |
+| `halls/<id>/` | Hallen: `hall.json` (Spielfeld-Polygon im Panorama, Ausschnitt der Anzeigetafel) |
 | `experiments/audio/` | Versuche zur Korberkennung per Ton – Ergebnis: taugt nicht (AUC ≈ 0,5) |
 
-Nicht im Repo (siehe `.gitignore`): Videos (`.insv`, `.mp4`, `.mov`), Zwischenergebnisse
-(`.npz`, `.npy`, `out/`, `ovl/`), Modellgewichte (`yolov8m.pt` liegt lokal neben `bb/detect.py`),
-`roster.json` mit Namen der Kinder.
+### game.json
 
-## Umgebung
+```json
+{
+ "title": "Kettwig - MTG", "date": "2026-12-06", "hall": "kettwig",
+ "home": {"club": "ksv"}, "away": {"club": "mtg"}, "own": "away",
+ "periods": {"count": 8, "minutes": 5, "name": "Achtel"},
+ "parts": [
+  {"video": "D:/Video temp/Bären/VID_..._172.insv", "start": 70, "periods": [1, 2, 3, 4]},
+  {"video": "D:/Video temp/Bären/VID_..._173.insv", "start": 0,  "periods": [5, 6, 7, 8]}
+ ],
+ "work": "work", "output": "output"
+}
+```
 
-Python mit torch (CUDA), ultralytics, opencv, scipy, matplotlib, pillow (`requirements.txt`);
-ffmpeg mit NVENC/CUDA. Schrift: Bahnschrift (Windows).
+Optional: `"camera": {...}` (Zoom-Parameter, Vorgaben in `bb/game.py` → `CAMERA_DEFAULTS`),
+`"footer"`, `"font"`, `"gpu": false`, `"hall_override": {"court": [...]}`; Teamfelder
+(`name`, `short`, `color`, `logo`, …) überschreiben die Vereinsdaten.
 
-## Ablauf
+### Eingabedaten
 
-1. `detect.py` – Personen im Panorama (5 fps) → `camera.py` – Kamerapfad → `render.py` – 2D-Video
-   (zusammen in `pipeline.sh`; Debug-Bilder mit `dbg.py` / `viz.py`)
-2. `sbextract.py` + `sbanalyze.py` – Scoreboard-Änderungen; `sync.py` – Körbe aus Spielbericht zuordnen
-3. `mkedl.py` – Marker-EDL für Resolve, `fcpxml.py` – Timeline
-4. In Resolve Achtel-/Viertel-Marker prüfen, Marker-EDL exportieren
-5. `edlimport.py` – korrigierte EDL einlesen → `overlay.py` – Scoreboard rendern (`from_edl.sh`)
-6. `statcard.py` (Statistik nach jedem Achtel), `endcard.py` (Endstand)
+- **`pbp.csv`** (Spielbericht): Spalten `period, clock_remaining (mm:ss), team (Kürzel), event
+  (2PT/3PT/FT/FOUL), player ("#7 Name"), score_home, score_away`
+- **`achtel.json`**: `{"score": {"1": [heim, gast], …}, "players": {"1": [["19", "5:00", 4], …]}}` –
+  Nummer, Spielzeit, Punkte des eigenen Teams je Achtel; `score` wird sonst aus dem Spielbericht berechnet
+- **`roster.json`**: `{"MTG": {"7": "Vorname Nachname"}}` – nur lokal (Namen von Kindern, Repo ist öffentlich)
+- **`overrides.json`**: `{"periods": {"2": {"start": 462}}, "pins": {"2|04:23|MTG": 515.0},
+  "notes": {"26:45": "fälschlicherweise gezählt"}}` – Zeiten in Sekunden des Quellvideos
 
-## Für das nächste Spiel ändern
+## Erkenntnisse aus dem ersten Spiel
 
-- **Mehr Sicherheitsrahmen beim Zoom** (`camera.py`): bei Fast Breaks läuft der Ballführende
-  aus dem Bild, Korb nicht sichtbar. Ideen: hfov-Rand 12° → ~20°, `span * 1.1` → ~1.25,
-  min/max-Yaw nicht nur über die 8 Spieler, sondern Ausreißer (schnellster Spieler) mitnehmen,
-  Glättung asymmetrisch (Rauszoomen schnell, Reinzoomen langsam).
+- **Zoom:** bei Fast Breaks lief der Ballführende aus dem Bild → mehr Rand, vorausschauender und
+  asymmetrischer Zoom (`camera` in game.json).
 - **Scoreboard-Verzug:** Punkte erscheinen ~3–4 s nach dem Korb (Median 3,4 s) → `LAG = 3.0` in `sync.py`.
 - **Prüfung:** Mit korrekten Achtelgrenzen lagen 23 von 33 scoreboard-zugeordneten Körben
   innerhalb 5 s; die rein geschätzten („model“, gelb) lagen bis 55 s daneben → gelbe Marker mitprüfen.
 - **Ton** taugt nicht zur Korberkennung (getestet, AUC ≈ 0,5).
-- **Hart kodiert** (pro Spiel anpassen): Spielfeld-Polygon `court.json` (pro Halle), Startversatz
-  `OFFS`, Längen `N`/`LEN2D`/`VID_LEN`, Teams/Farben/Logos, 8 Achtel à 5 min, Scoreboard-Crop in
-  `sbextract.py`, absolute Windows-Pfade (Scratchpad, `D:/Video temp/Bären/`, Fonts).
-- Falsch gezählte Körbe: in overrides `"notes": {"26:45": "fälschlicherweise gezählt"}`.
