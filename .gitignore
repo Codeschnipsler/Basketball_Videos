@@ -21,3 +21,8 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+# Pro Spiel lokal: Arbeits-/Ausgabeordner, Spielbericht (Namen), Screenshots
+games/*/work/
+games/*/output/
+games/*/pbp.csv
+games/*/screenshots/

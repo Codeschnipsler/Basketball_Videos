@@ -1,17 +1,19 @@
-"""Debug: panorama at time t with detections, court and the virtual camera box.
-Usage: python dbg.py VIDEO DETS.npz PATH.npz court.json T OUT.jpg"""
+"""Debug: panorama at source time T with detections, court and the virtual camera box.
+Usage: python dbg.py GAME PART T OUT.jpg
+Yellow = court polygon, red = player on court, orange = ignored, magenta = camera view."""
 import sys, json, subprocess
 import numpy as np, cv2
 from matplotlib.path import Path
-import geo
-video, detf, pathf, courtf, T, out = sys.argv[1:7]; T = float(T)
+import game, geo
+G = game.load(sys.argv[1]); part = int(sys.argv[2]); T = float(sys.argv[3]); out = sys.argv[4]
+video, detf, pathf = str(G.parts[part]["video"]), G.w(f"v{part}.npz"), G.w(f"v{part}_path.npz")
 S = 1920
 raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(T), "-i", video, "-frames:v", "1", "-vf",
                       f"crop={S}:{S}:0:0", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True).stdout
 img = np.frombuffer(raw, np.uint8).reshape(S, S, 3)
 mx, my = geo.pan_maps(); pan = cv2.remap(img, mx, my, cv2.INTER_LINEAR)
 d = np.load(detf); dets = d["dets"]; fps = float(d["fps"]); i = int(round(T * fps))
-poly = np.array(json.load(open(courtf, encoding="utf-8-sig"))["polygon"], np.int32)
+poly = np.array(G.court, np.int32)
 cv2.polylines(pan, [poly], True, (0, 255, 255), 2)
 for _, x1, y1, x2, y2, c in dets[dets[:, 0] == i]:
     ok = Path(poly).contains_point(((x1 + x2) / 2, y2))

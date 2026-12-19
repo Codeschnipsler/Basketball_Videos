@@ -1,27 +1,24 @@
 """Render a transparent scoreboard overlay video (ProRes 4444 with alpha),
 time-aligned to the 2D video of one part.
-Usage: python overlay.py events_sync.csv periods.json VIDEO_NO OUT.mov [start_2d dur]"""
+Usage: python overlay.py GAME PART [--from S] [--dur S] [--events CSV] [--periods JSON] [--out MOV]
+Default: work/events_sync.csv + work/periods.json -> output/Scoreboard_Teil<PART>.mov"""
 import sys, csv, json, subprocess, math
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+import game
 
-evf, perf, vno, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
-t_from = float(sys.argv[5]) if len(sys.argv) > 5 else 0.0
-dur = float(sys.argv[6]) if len(sys.argv) > 6 else None
-OFFS = {1: 70.0, 2: 0.0}
-LEN2D = {1: 1670.9, 2: 1740.9}
-W, H, FPS = 1920, 1080, 30000 / 1001
-LOGO = "C:/Users/volke/AppData/Local/Temp/claude/s/905600803688/scratchpad/logos/"
-HOME = dict(short="KSV", col=(200, 16, 46), logo=LOGO + "ksv.png")
-AWAY = dict(short="MTG", col=(84, 45, 140), logo=LOGO + "mtg.png")
-F = "C:/Windows/Fonts/"
-fb = lambda s: ImageFont.truetype(F + "bahnschrift.ttf", s)
-try:
-    big = ImageFont.truetype(F + "bahnschrift.ttf", 46); big.set_variation_by_name("Bold")
-    mid = ImageFont.truetype(F + "bahnschrift.ttf", 30); mid.set_variation_by_name("SemiBold")
-    sml = ImageFont.truetype(F + "bahnschrift.ttf", 26); sml.set_variation_by_name("SemiBold")
-except Exception:
-    big, mid, sml = fb(46), fb(30), fb(26)
+argv = sys.argv[1:]
+t_from = game.arg(argv, "--from", 0.0, float)
+dur = game.arg(argv, "--dur", None, float)
+evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out")
+G = game.load(argv[0]); vno = int(argv[1])
+evf = evf or G.w("events_sync.csv"); perf = perf or G.w("periods.json")
+out = out or G.o(f"Scoreboard_Teil{vno}.mov")
+OFFS = G.OFFS
+L = G.plen
+W, H, FPS = 1920, 1080, game.FR
+HOME, AWAY = G.home, G.away
+big, mid, sml = game.font(G, 46, "Bold"), game.font(G, 30, "SemiBold"), game.font(G, 26, "SemiBold")
 
 ev = [r for r in csv.DictReader(open(evf, encoding="utf-8-sig"), delimiter=";")]
 for r in ev:
@@ -36,7 +33,7 @@ def secs(c):
 # ---- game clock anchors per Achtel -----------------------------------------
 anchors = {}
 for per, p in P.items():
-    a = [(p["start"], 300.0)]
+    a = [(p["start"], L)]
     clocks = [r["clock"] for r in ev if r["period"] == per]
     for r in ev:
         if r["period"] != per: continue
@@ -51,11 +48,11 @@ for per, p in P.items():
 
 def game_clock(per, t):
     a = anchors[per]
-    if t <= a[0][0]: return 300.0
+    if t <= a[0][0]: return L
     for (t0, c0), (t1, c1) in zip(a, a[1:]):
         if t0 <= t <= t1:
             hold = (t1 - t0) - (c0 - c1)
-            if c0 >= 300.0:                   # from the jump ball: clock runs at once
+            if c0 >= L:                   # from the jump ball: clock runs at once
                 return c0 + (c1 - c0) * (t - t0) / (t1 - t0)
             if hold > 0:                      # clock stopped right after the anchor
                 return c0 if t < t0 + hold else c0 - (t - t0 - hold)
@@ -78,7 +75,7 @@ def state(ts):
         if rv < vno or (rv == vno and r["t"] <= ts):
             sh, sa = int(r["score_home"]), int(r["score_away"])
     if ts < p["start"]:
-        clock = "5:00"
+        clock = game.clock_str(L)
     elif ts > p["end"] and not p.get("end_estimated"):
         clock = "0:00"
     else:
@@ -95,7 +92,12 @@ def logo(path, h):
     return im.resize((max(1, round(im.width * h / im.height)), h), Image.LANCZOS)
 
 
-LH = logo(HOME["logo"], 62); LA = logo(AWAY["logo"], 62)
+def nologo(h):
+    return Image.new("RGBA", (1, h), (0, 0, 0, 0))
+
+
+LH = logo(HOME["logo"], 62) if HOME.get("logo") else nologo(62)
+LA = logo(AWAY["logo"], 62) if AWAY.get("logo") else nologo(62)
 
 
 def draw(st):
@@ -107,7 +109,7 @@ def draw(st):
     xs = x0
     d.rounded_rectangle((xs, y0, xs + 2 * wteam + 2 * wscore + wper + 12, y0 + h), 14, fill=(18, 18, 24, 225))
     # home
-    d.rectangle((xs + 8, y0 + 8, xs + wteam, y0 + h - 8), fill=HOME["col"] + (255,))
+    d.rectangle((xs + 8, y0 + 8, xs + wteam, y0 + h - 8), fill=HOME["color"] + (255,))
     im.alpha_composite(LH, (xs + 14, y0 + 7))
     d.text((xs + 14 + LH.width + 14, y0 + h / 2), HOME["short"], font=big, fill="white", anchor="lm")
     xs += wteam
@@ -115,17 +117,17 @@ def draw(st):
     xs += wscore
     d.text((xs + wscore / 2, y0 + h / 2), str(sa), font=big, fill="white", anchor="mm")
     xs += wscore
-    d.rectangle((xs, y0 + 8, xs + wteam - 8, y0 + h - 8), fill=AWAY["col"] + (255,))
+    d.rectangle((xs, y0 + 8, xs + wteam - 8, y0 + h - 8), fill=AWAY["color"] + (255,))
     d.text((xs + 14, y0 + h / 2), AWAY["short"], font=big, fill="white", anchor="lm")
     im.alpha_composite(LA, (xs + wteam - 14 - LA.width, y0 + 7))
     xs += wteam
-    d.text((xs + wper / 2, y0 + 24), f"{per}. ACHTEL", font=sml, fill=(200, 200, 210), anchor="mm")
+    d.text((xs + wper / 2, y0 + 24), f"{per}. {G.pname.upper()}", font=sml, fill=(200, 200, 210), anchor="mm")
     d.text((xs + wper / 2, y0 + 54), clock, font=mid, fill=(255, 210, 60), anchor="mm")
     if pop:
         team, evt, player, _ = pop
         pts = {"2PT": "2 PUNKTE", "3PT": "3 PUNKTE", "FT": "FREIWURF"}.get(evt, evt)
-        col = HOME["col"] if team == "KSV" else AWAY["col"]
-        lg = LH if team == "KSV" else LA
+        col = HOME["color"] if team == HOME["short"] else AWAY["color"]
+        lg = LH if team == HOME["short"] else LA
         txt = player.strip()
         y1 = y0 + h + 10
         tw = d.textlength(txt, font=mid) + d.textlength(pts, font=sml) + 150
@@ -138,10 +140,10 @@ def draw(st):
     return im
 
 
-total = (dur if dur else LEN2D[vno] - t_from)
+total = (dur if dur else G.len2d(vno) - t_from)
 n = int(total * FPS)
-enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}",
-                        "-r", "30000/1001", "-i", "-", "-c:v", "prores_aw", "-profile:v", "4", "-pix_fmt", "yuva444p10le", "-vendor", "apl0", out], stdin=subprocess.PIPE)
+print(f"{n} frames -> {out}", flush=True)
+enc = subprocess.Popen(game.prores_cmd(out), stdin=subprocess.PIPE)
 last, buf = None, None
 for i in range(n):
     ts = OFFS[vno] + t_from + i / FPS
@@ -149,5 +151,9 @@ for i in range(n):
     if st != last:
         buf = draw(st).tobytes(); last = st
     enc.stdin.write(buf)
-enc.stdin.close(); enc.wait()
+    if i % 9000 == 0 and i:
+        print(f"{i / FPS / 60:.1f} min", flush=True)
+enc.stdin.close()
+if enc.wait() != 0:
+    sys.exit("ffmpeg failed")
 print("done", n, "frames")

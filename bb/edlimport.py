@@ -1,17 +1,28 @@
 """Read a (corrected) marker EDL exported from Resolve and update event times and
-Achtel boundaries.
+period boundaries.
   Resolve: right-click timeline in Media Pool > Timelines > Export > Timeline Markers to EDL
 Markers are identified by their name, not by position:
-  "<k>. Achtel Beginn" / "<k>. Achtel Ende ..."   -> Achtel boundaries
+  "<k>. Achtel Beginn" / "<k>. Achtel Ende ..."   -> period boundaries
   "... <home>:<away> ..."  (the score after the basket) -> that basket
 Markers that are missing keep their old time; extra markers are reported and ignored.
-Usage: python edlimport.py MARKERS.edl events_sync.csv periods.json OUTDIR"""
-import sys, re, csv, json
+Usage: python edlimport.py GAME MARKERS.edl [--events CSV] [--periods JSON] [--outdir DIR]
+Default: updates work/events_sync.csv + work/periods.json in place (backup: *_bak.*)"""
+import sys, re, csv, json, shutil
+import game
 
-edl, evf, perf, outd = sys.argv[1:5]
-FR = 30000 / 1001
-OFFS = {1: 70.0, 2: 0.0}
-N = {1: 50076, 2: 52174}
+argv = sys.argv[1:]
+evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); outd = game.arg(argv, "--outdir")
+G = game.load(argv[0]); edl = argv[1]
+if not (evf or perf or outd):
+    evf, perf = G.w("events_sync_bak.csv"), G.w("periods_bak.json")
+    shutil.copy(G.w("events_sync.csv"), evf); shutil.copy(G.w("periods.json"), perf)
+outd = outd or str(G.work)
+FR = game.FR
+OFFS = G.OFFS
+N = {p: G.frames(p) for p in G.parts}
+START, acc = {}, 0
+for p in G.parts:
+    START[p] = acc; acc += N[p]
 
 
 def frames(tc):
@@ -29,25 +40,25 @@ for line in txt.splitlines():
     m = re.search(r"\|M:(.*?)\s*\|D:", line)
     if m and last is not None:
         marks.append((last, m.group(1).strip())); last = None
-if not marks: sys.exit("no markers found in " + edl)
+if not marks: sys.exit(f"no markers found in {edl}")
 start_tc = min(f for f, _ in marks)
 if start_tc >= 30 * 3600:                     # timeline starting at 01:00:00:00
     marks = [(f - 30 * 3600, n) for f, n in marks]
 
 
 def to_src(f):
-    part = 1 if f < N[1] else 2
-    fl = f if part == 1 else f - N[1]
-    return part, round(fl / FR + OFFS[part], 1)
+    part = max(p for p in G.parts if f >= START[p] or p == min(G.parts))
+    return part, round((f - START[part]) / FR + OFFS[part], 1)
 
 
 ev = list(csv.DictReader(open(evf, encoding="utf-8-sig"), delimiter=";"))
 P = {int(k): v for k, v in json.load(open(perf)).items()}
 byscore = {f"{r['score_home']}:{r['score_away']}": r for r in ev}
 used, changed, unknown = set(), [], []
+pat = re.compile(r"^(\d+)\.\s*" + re.escape(G.pname) + r"\s+(Beginn|Ende)", re.I)
 for f, name in marks:
     part, ts = to_src(f)
-    m = re.match(r"^(\d+)\.\s*Achtel\s+(Beginn|Ende)", name, re.I)
+    m = pat.match(name)
     if m:
         k, what = int(m.group(1)), "start" if m.group(2).lower() == "beginn" else "end"
         if abs(P[k][what] - ts) > 0.5 or (what == "end" and P[k].get("end_estimated")):
@@ -67,7 +78,7 @@ for f, name in marks:
 for per in sorted(P):
     tt = [float(r["t_src"]) for r in ev if int(r["period"]) == per]
     if any(b < a for a, b in zip(tt, tt[1:])):
-        print(f"  WARNING: baskets of Achtel {per} are out of order (score would jump back)")
+        print(f"  WARNING: baskets of {G.pname} {per} are out of order (score would jump back)")
 missing = [f"{r['team']} {r['score_home']}:{r['score_away']}" for r in ev if id(r) not in used]
 
 with open(f"{outd}/events_sync.csv", "w", newline="", encoding="utf-8-sig") as fh:

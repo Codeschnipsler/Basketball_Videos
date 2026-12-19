@@ -1,0 +1,8 @@
+{
+ "name": "Mülheim",
+ "short": "MTG",
+ "full": "Mülheimer TG 56er Bären",
+ "color": [84, 45, 140],
+ "logo": "logo.png",
+ "theme": {"primary": [0, 87, 168], "dark": [0, 48, 110]}
+}

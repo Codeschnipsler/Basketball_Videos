@@ -1,33 +1,32 @@
-"""10 s end card: blue/white stinger in -> final score + result of every Achtel -> stinger out.
-ProRes 4444 with alpha.  Usage: python endcard.py ACHTEL.json OUT.mov [--still OUT.png]"""
+"""10 s end card: stinger in -> final score + result of every period -> stinger out.
+ProRes 4444 with alpha.  Usage: python endcard.py GAME [--out MOV] [--still PNG]
+Score per period from achtel.json "score" (or computed from pbp.csv).
+Default output: output/Statistik/Endstand.mov"""
 import sys, json, math, subprocess
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+import game
 
 argv = sys.argv[1:]
-still = None
-if "--still" in argv:
-    j = argv.index("--still"); still = argv[j + 1]; del argv[j:j + 2]
-achf, out = argv[0], argv[1]
+still = game.arg(argv, "--still"); out = game.arg(argv, "--out")
+G = game.load(argv[0])
+out = out or G.o("Statistik/Endstand.mov")
 W, H, NF = 1920, 1080, 300
-LOGO = "C:/Users/volke/AppData/Local/Temp/claude/s/905600803688/scratchpad/logos/"
-BLUE, DBLUE, WHITE = (0, 87, 168), (0, 48, 110), (255, 255, 255)
+BLUE, DBLUE, WHITE = G.theme["primary"], G.theme["dark"], (255, 255, 255)
 GREY = (150, 165, 185)
-F = "C:/Windows/Fonts/bahnschrift.ttf"
+NP = G.nper
+HN, AN = G.home.name, G.away.name
 
 
 def font(sz, wt="SemiBold"):
-    f = ImageFont.truetype(F, sz)
-    try: f.set_variation_by_name(wt)
-    except Exception: pass
-    return f
+    return game.font(G, sz, wt)
 
 
 f_tag, f_team, f_final, f_head, f_cell, f_tot, f_sum, f_foot = (font(32), font(56), font(150, "Bold"), font(30),
     font(58, "Bold"), font(64, "Bold"), font(34), font(22))
-A = json.load(open(achf, encoding="utf-8"))
-S = [A["score"][str(k)] for k in range(1, 9)]
+A = G.achtel_data()
+S = [A["score"][str(k)] for k in range(1, NP + 1)]
 TH, TA = sum(h for h, a in S), sum(a for h, a in S)
-wins_h = sum(h > a for h, a in S); wins_a = sum(a > h for h, a in S); ties = 8 - wins_h - wins_a
+wins_h = sum(h > a for h, a in S); wins_a = sum(a > h for h, a in S); ties = NP - wins_h - wins_a
 
 
 def logo(path, h):
@@ -35,7 +34,12 @@ def logo(path, h):
     return im.resize((max(1, round(im.width * h / im.height)), h), Image.LANCZOS)
 
 
-LH, LA = logo(LOGO + "ksv.png", 150), logo(LOGO + "mtg.png", 150)
+def nologo(h):
+    return Image.new("RGBA", (1, h), (0, 0, 0, 0))
+
+
+LH = logo(G.home.logo, 150) if G.home.get("logo") else nologo(150)
+LA = logo(G.away.logo, 150) if G.away.get("logo") else nologo(150)
 
 BG = Image.new("RGBA", (W, H), (10, 18, 34, 255))
 _d = ImageDraw.Draw(BG)
@@ -45,8 +49,9 @@ for i in range(0, 700, 3):
     _d.line([(W - i, 0), (W - i + 350, H)], fill=BLUE + (a,), width=3)
 BG = Image.alpha_composite(Image.new("RGBA", (W, H), (10, 18, 34, 255)), BG)
 
-X0, LABW, CW, GAP, TOTW = 200, 280, 130, 24, 196          # 200+280+8*130+24+196 = 1740 = W-180 -> centred
-X0 = (W - (LABW + 8 * CW + GAP + TOTW)) // 2
+LABW, GAP, TOTW = 280, 24, 196
+CW = min(130, (W - 120 - LABW - GAP - TOTW) // NP)          # 8 periods: 130 px per column
+X0 = (W - (LABW + NP * CW + GAP + TOTW)) // 2
 Y0, RH = 520, 112
 
 
@@ -63,20 +68,20 @@ def card(col_alpha, tot_alpha, sum_alpha):
     sc = f"{TH} : {TA}"
     sw = d.textlength(sc, font=f_final)
     d.text((W / 2, cy), sc, font=f_final, fill=WHITE, anchor="mm")
-    d.text((W / 2 - sw / 2 - 50, cy), "Kettwig", font=f_team, fill=WHITE, anchor="rm")
-    d.text((W / 2 + sw / 2 + 50, cy), "Mülheim", font=f_team, fill=WHITE, anchor="lm")
-    im.alpha_composite(LH, (int(W / 2 - sw / 2 - 80 - d.textlength("Kettwig", font=f_team) - LH.width), cy - LH.height // 2))
-    im.alpha_composite(LA, (int(W / 2 + sw / 2 + 80 + d.textlength("Mülheim", font=f_team)), cy - LA.height // 2))
+    d.text((W / 2 - sw / 2 - 50, cy), HN, font=f_team, fill=WHITE, anchor="rm")
+    d.text((W / 2 + sw / 2 + 50, cy), AN, font=f_team, fill=WHITE, anchor="lm")
+    im.alpha_composite(LH, (int(W / 2 - sw / 2 - 80 - d.textlength(HN, font=f_team) - LH.width), cy - LH.height // 2))
+    im.alpha_composite(LA, (int(W / 2 + sw / 2 + 80 + d.textlength(AN, font=f_team)), cy - LA.height // 2))
     # table: header + 2 rows
     yh = Y0 - 50
-    d.text((X0 + 20, yh), "ACHTEL", font=f_head, fill=(160, 190, 230), anchor="lm")
-    for r, name in enumerate(("Kettwig", "Mülheim")):
+    d.text((X0 + 20, yh), G.pname.upper(), font=f_head, fill=(160, 190, 230), anchor="lm")
+    for r, name in enumerate((HN, AN)):
         y = Y0 + r * (RH + 14)
         Lb = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         ImageDraw.Draw(Lb).rounded_rectangle((X0, y, X0 + LABW - 10, y + RH), 16, fill=(255, 255, 255, 30))
         im.alpha_composite(Lb); d = ImageDraw.Draw(im)
         d.text((X0 + 24, y + RH / 2), name, font=f_team, fill=WHITE, anchor="lm")
-    for k in range(8):
+    for k in range(NP):
         a = col_alpha(k)
         if a <= 0: continue
         L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g = ImageDraw.Draw(L)
@@ -95,7 +100,7 @@ def card(col_alpha, tot_alpha, sum_alpha):
         fade(im, L, a)
     if tot_alpha > 0:
         L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g = ImageDraw.Draw(L)
-        tx = X0 + LABW + 8 * CW + GAP
+        tx = X0 + LABW + NP * CW + GAP
         g.text((tx + TOTW / 2, yh), "GESAMT", font=f_head, fill=(160, 190, 230), anchor="mm")
         for r, v in enumerate((TH, TA)):
             y = Y0 + r * (RH + 14)
@@ -106,12 +111,12 @@ def card(col_alpha, tot_alpha, sum_alpha):
         fade(im, L, tot_alpha)
     if sum_alpha > 0:
         L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g = ImageDraw.Draw(L)
-        parts = [f"Kettwig {wins_h}", f"Mülheim {wins_a}"] + ([f"Unentschieden {ties}"] if ties else [])
-        g.text((W / 2, Y0 + 2 * RH + 14 + 90), "Achtel gewonnen:  " + "   ·   ".join(parts), font=f_sum,
+        parts = [f"{HN} {wins_h}", f"{AN} {wins_a}"] + ([f"Unentschieden {ties}"] if ties else [])
+        g.text((W / 2, Y0 + 2 * RH + 14 + 90), f"{G.pname} gewonnen:  " + "   ·   ".join(parts), font=f_sum,
                fill=WHITE, anchor="mm")
         fade(im, L, sum_alpha)
     d = ImageDraw.Draw(im)
-    d.text((W / 2, H - 36), "Mülheimer TG 56er Bären · Daten: DBB Scores", font=f_foot, fill=(120, 140, 170), anchor="mm")
+    d.text((W / 2, H - 36), G.footer, font=f_foot, fill=(120, 140, 170), anchor="mm")
     return im
 
 
@@ -149,18 +154,19 @@ def frame(i):
     if i >= NF - TIN:
         e = ease((i - (NF - TIN)) / (TIN - 1))
         return bands(card(*FULL) if e < SWITCH else EMPTY.copy(), e)
-    k = i - TIN - 6                                         # columns one by one (Achtel 1..8), then total, then summary
-    if k > 8 * 6 + 40:
+    k = i - TIN - 6                                         # columns one by one (period 1..n), then total, then summary
+    if k > NP * 6 + 40:
         if "full" not in cache: cache["full"] = card(*FULL)
         return cache["full"]
-    return card(lambda c: cl((k - 6 * c) / 8), cl((k - 52) / 10), cl((k - 66) / 12))
+    return card(lambda c: cl((k - 6 * c) / 8), cl((k - NP * 6 - 4) / 10), cl((k - NP * 6 - 18) / 12))
 
 
 if still:
     frame(200).save(still); print("still", still); sys.exit()
-enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}",
-                        "-r", "30000/1001", "-i", "-", "-c:v", "prores_aw", "-profile:v", "4",
-                        "-pix_fmt", "yuva444p10le", "-vendor", "apl0", out], stdin=subprocess.PIPE)
+enc = subprocess.Popen(game.prores_cmd(out), stdin=subprocess.PIPE)
 for i in range(NF):
     enc.stdin.write(frame(i).tobytes())
-enc.stdin.close(); enc.wait(); print("done", out)
+enc.stdin.close()
+if enc.wait() != 0:
+    sys.exit("ffmpeg failed")
+print("done", out)

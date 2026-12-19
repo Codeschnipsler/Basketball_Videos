@@ -1,0 +1,15 @@
+{
+ "title": "Kettwig - MTG",
+ "date": "2026-12-06",
+ "hall": "kettwig",
+ "home": {"club": "ksv"},
+ "away": {"club": "mtg"},
+ "own": "away",
+ "periods": {"count": 8, "minutes": 5, "name": "Achtel"},
+ "parts": [
+  {"video": "D:/Video temp/Bären/VID_20261206_120034_00_172.insv", "start": 70, "periods": [1, 2, 3, 4]},
+  {"video": "D:/Video temp/Bären/VID_20261206_124426_00_173.insv", "start": 0, "periods": [5, 6, 7, 8]}
+ ],
+ "work": "D:/Video temp/Bären/work",
+ "output": "D:/Video temp/Bären"
+}

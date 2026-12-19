@@ -1,23 +1,34 @@
 """Pass 3: render the 2D broadcast-style video along the camera path (GPU).
-Usage: python render.py VIDEO PATH.npz OUT.mp4 [start_s] [dur_s]
-"""
+Usage: python render.py GAME PART [--start S] [--dur S] [--out FILE]
+Default: from the part's "start" to the end -> output/Spiel_Teil<PART>_2D.mp4, and the
+number of frames is stored in work/parts.json (used by overlay/mkedl/fcpxml/edlimport).
+With --dur (preview clip) parts.json is not touched."""
 import subprocess, sys, threading, queue, math
 import numpy as np
 import torch
 import torch.nn.functional as F
-import geo
+import game, geo
 
-video, pathf, out = sys.argv[1:4]
-start = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0
-dur = float(sys.argv[5]) if len(sys.argv) > 5 else None
-P = np.load(pathf)
+argv = sys.argv[1:]
+start = game.arg(argv, "--start", None, float)
+dur = game.arg(argv, "--dur", None, float)
+out = game.arg(argv, "--out", None)
+G = game.load(argv[0]); part = int(argv[1])
+video = str(G.parts[part]["video"])
+full = start is None and dur is None and out is None
+if start is None:
+    start = G.parts[part]["start"]
+out = out or str(G.o(f"Spiel_Teil{part}_2D.mp4"))
+P = np.load(G.w(f"v{part}_path.npz"))
 pfps = float(P["fps"])
 S, W, H = 1920, 1920, 1080
 Y0, CH = 400, 1216                       # vertical crop of the fisheye we need
-FPS = 30000 / 1001
-dev = "cuda"
+FPS = game.FR
+dev = "cuda" if G.gpu and torch.cuda.is_available() else "cpu"
+if G.gpu and dev == "cpu":
+    print("WARNING: no CUDA - rendering on the CPU (slow)", flush=True)
 
-inp = ["ffmpeg", "-v", "error", "-hwaccel", "cuda", "-ss", f"{start:.3f}", "-i", video]
+inp = ["ffmpeg", "-v", "error", *(game.ffmpeg_hw(G) if dev == "cuda" else []), "-ss", f"{start:.3f}", "-i", video]
 if dur:
     inp += ["-t", str(dur)]
 dec = subprocess.Popen(inp + ["-vf", f"crop={S}:{CH}:0:{Y0}", "-f", "rawvideo",
@@ -27,8 +38,9 @@ enc_cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-ss", f"{start:.3f}", "-i", video]
 if dur:
     enc_cmd += ["-t", str(dur)]
-enc_cmd += ["-map", "0:v", "-map", "1:a?", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr",
-            "-cq", "21", "-b:v", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
+venc = (["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", "0"] if dev == "cuda"
+        else ["-c:v", "libx264", "-preset", "medium", "-crf", "20"])
+enc_cmd += ["-map", "0:v", "-map", "1:a?", *venc, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
             "-movflags", "+faststart", "-shortest", out]
 enc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE)
 
@@ -88,5 +100,9 @@ with torch.no_grad():
         k += 1
         if k % 1800 == 0:
             print(f"{k / FPS / 60:.1f} min rendered", flush=True)
-qout.put(None); wt.join(); enc.wait()
+qout.put(None); wt.join()
+if enc.wait() != 0 or k == 0:
+    sys.exit(f"render failed ({k} frames)")
+if full:
+    G.set_frames(part, k)
 print("done", k)

@@ -1,0 +1,6 @@
+{
+ "name": "Kettwig",
+ "note": "court: playing floor in panorama px (2400x760) for the camera position of 6.12.2026; excludes spectators and far-wall benches. scoreboard: crop in the left-lens fisheye (px), rows/cols inside the crop",
+ "court": [[45,395],[140,335],[300,282],[500,264],[800,258],[1700,258],[1900,268],[2100,300],[2180,370],[2210,420],[1880,760],[370,760],[120,470]],
+ "scoreboard": {"x": 846, "y": 906, "w": 48, "h": 36, "clock_rows": [12, 21], "score_rows": [21, 29], "cols": [12, 36]}
+}

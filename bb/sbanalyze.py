@@ -1,24 +1,29 @@
 """Analyse scoreboard crops: clock-running signal (top row) and score-change
-points (bottom row).  Usage: python sbanalyze.py SB.npy OUTPREFIX"""
+points (bottom row).  Usage: python sbanalyze.py GAME PART
+Reads work/sb<PART>.npy, writes work/a<PART>_sig.npz + _sig.png"""
 import sys
-import numpy as np, cv2
-from scipy.ndimage import median_filter, uniform_filter1d
-a = np.load(sys.argv[1]).astype(np.float32)          # (N,36,48,3) at 2 fps
-pre = sys.argv[2]
+import numpy as np
+from scipy.ndimage import uniform_filter1d
+import game
+
+G = game.load(sys.argv[1]); part = int(sys.argv[2])
+sb = G.scoreboard
+a = np.load(G.w(f"sb{part}.npy")).astype(np.float32)          # (N,h,w,3) at 2 fps
+pre = str(G.w(f"a{part}"))
 FPS = 2.0
 red = a[..., 0]                                     # LEDs are red/yellow -> R channel
-top = red[:, 12:21, 12:36].reshape(len(a), -1)
-bot = red[:, 21:29, 12:36].reshape(len(a), -1)
+c0, c1 = sb["cols"]
+top = red[:, sb["clock_rows"][0]:sb["clock_rows"][1], c0:c1].reshape(len(a), -1)
+bot = red[:, sb["score_rows"][0]:sb["score_rows"][1], c0:c1].reshape(len(a), -1)
 
 # clock: difference to frame 2 steps earlier (1 s), relative to noise
 dtop = np.r_[0, 0, np.abs(top[2:] - top[:-2]).mean(1)]
 # score: compare median of 8 s before vs 8 s after each point (robust to occlusion)
 W = int(8 * FPS)
-med = median_filter(bot, size=(int(4 * FPS) | 1, 1))
 score_step = np.zeros(len(a))
 for i in range(W, len(a) - W):
     score_step[i] = np.abs(np.median(bot[i - W:i], 0) - np.median(bot[i:i + W], 0)).mean()
-np.savez(pre + "_sig.npz", dtop=dtop, score_step=score_step, bot=bot, top=top)
+np.savez(pre + "_sig.npz", dtop=dtop, score_step=score_step, bot=bot, top=top, fps=FPS)
 
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
