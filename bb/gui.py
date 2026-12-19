@@ -205,6 +205,8 @@ class HallEditor(tk.Toplevel):
         self.poly, self.sb = [], dict(game.SCOREBOARD_DEFAULTS)
         self.name = tk.StringVar(value=hall_id or "")
         self.part = tk.StringVar(value="1"); self.t = tk.StringVar(value="120")
+        self.lens = tk.StringVar(value=str(app.cfg.get("lens", 1)))
+        self.flip = tk.BooleanVar(value=bool(app.cfg.get("lens_flip", False)))
         if hall_id and (REPO / "halls" / hall_id / "hall.json").exists():
             h = json.load(open(REPO / "halls" / hall_id / "hall.json", encoding="utf-8-sig"))
             self.poly = [tuple(p) for p in h.get("court", [])]
@@ -217,12 +219,17 @@ class HallEditor(tk.Toplevel):
                      width=3, state="readonly").pack(side="left")
         ttk.Label(top, text="bei Sekunde").pack(side="left", padx=(6, 0))
         ttk.Entry(top, textvariable=self.t, width=6).pack(side="left", padx=4)
+        ttk.Label(top, text="   Linse").pack(side="left")
+        cb = ttk.Combobox(top, textvariable=self.lens, values=["1", "2"], width=3, state="readonly"); cb.pack(side="left", padx=4)
+        cb.bind("<<ComboboxSelected>>", lambda e: self.load())
+        ttk.Checkbutton(top, text="180° drehen", variable=self.flip, command=self.load).pack(side="left", padx=4)
         ttk.Button(top, text="Bild laden", command=self.load).pack(side="left", padx=4)
         ttk.Button(top, text="Polygon löschen", command=self.clear).pack(side="left", padx=4)
         ttk.Button(top, text="Speichern", command=self.save).pack(side="right")
         ttk.Label(self, padding=(6, 0), foreground="#555", wraplength=1060, justify="left", text=(
             "Panorama: Klick = Eckpunkt hinzufügen, Punkt ziehen = verschieben, Rechtsklick = Punkt löschen. "
-            "Nur das Spielfeld einschließen (keine Zuschauer/Bänke).  Fisheye unten: Klick auf die Mitte der Anzeigetafel.")
+            "Nur das Spielfeld einschließen (keine Zuschauer/Bänke).  Fisheye unten: Klick auf die Mitte der Anzeigetafel.  "
+            "Zuerst die Linse wählen, die aufs Spielfeld schaut (gilt für dieses Spiel; steht das Bild Kopf: 180° drehen).")
         ).pack(fill="x")
         self.cpan = tk.Canvas(self, width=int(2400 * self.PS), height=int(760 * self.PS), bg="#222", highlightthickness=0)
         self.cpan.pack(padx=6, pady=6)
@@ -253,8 +260,9 @@ class HallEditor(tk.Toplevel):
             messagebox.showinfo("Halle", "Erst im Reiter 'Videos' ein Video eintragen.", parent=self); return
         video = self.app.abs(parts[int(self.part.get()) - 1]["video"])
         S = 1920
-        p = subprocess.run(["ffmpeg", "-v", "error", "-ss", self.t.get(), "-i", str(video), "-frames:v", "1", "-vf",
-                            f"crop={S}:{S}:0:0", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, **NOWIN)
+        lmap, lvf, _ = game.lens_args(video, self.lens.get(), self.flip.get())
+        p = subprocess.run(["ffmpeg", "-v", "error", "-ss", self.t.get(), "-i", str(video), "-frames:v", "1", *lmap, "-vf",
+                            lvf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, **NOWIN)
         if len(p.stdout) < S * S * 3:
             messagebox.showerror("Halle", "Bild konnte nicht gelesen werden:\n" + p.stderr.decode(errors="replace")[-500:], parent=self)
             return
@@ -353,7 +361,10 @@ class HallEditor(tk.Toplevel):
         h["court"] = [list(map(int, p)) for p in self.poly]; h["scoreboard"] = self.sb
         json.dump(h, open(f, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
         self.app.refresh_lists(); self.app.v["hall"].set(hid)
-        messagebox.showinfo("Halle", f"Gespeichert: halls/{hid}/hall.json", parent=self)
+        self.app.cfg["lens"] = int(self.lens.get()); self.app.cfg["lens_flip"] = self.flip.get()
+        if not self.app.cfg["lens_flip"]: self.app.cfg.pop("lens_flip")
+        if self.app.gdir and self.app.parts: self.app.save(quiet=True)
+        messagebox.showinfo("Halle", f"Gespeichert: halls/{hid}/hall.json\nLinse {self.lens.get()} gilt für dieses Spiel.", parent=self)
 
 
 # ============================================================================
@@ -707,8 +718,10 @@ class App:
         if i is None: return
         p = self.parts[i]
         out = Path(os.environ.get("TEMP", "/tmp")) / f"bb_preview_{i + 1}.jpg"
+        lmap, lvf, _ = game.lens_args(self.abs(p["video"]), p.get("lens", self.cfg.get("lens", 1)),
+                                      p.get("lens_flip", self.cfg.get("lens_flip", False)))
         r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(self.pv_start.get() or 0), "-i", str(self.abs(p["video"])),
-                            "-frames:v", "1", "-vf", "crop=1920:1920:0:0,scale=960:-1", str(out)], capture_output=True, **NOWIN)
+                            "-frames:v", "1", *lmap, "-vf", game.vf(lvf, "scale=960:-1"), str(out)], capture_output=True, **NOWIN)
         if r.returncode == 0: open_path(out)
         else: messagebox.showerror("Vorschau", r.stderr.decode(errors="replace")[-500:])
 

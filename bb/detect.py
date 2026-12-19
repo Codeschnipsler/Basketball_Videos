@@ -17,7 +17,8 @@ S = 1920
 cmd = ["ffmpeg", "-v", "error", *game.ffmpeg_hw(G), "-i", str(video)]
 if maxs:
     cmd += ["-t", str(maxs)]
-cmd += ["-vf", f"fps={fps},crop={S}:{S}:0:0", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+lmap, lvf, _ = G.lens(part)
+cmd += [*lmap, "-vf", game.vf(f"fps={fps}", lvf), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
 p = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=S * S * 3 * 2)
 
 from ultralytics import YOLO

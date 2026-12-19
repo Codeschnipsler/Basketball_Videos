@@ -80,7 +80,8 @@ class Game:
         self.parts = {}
         for i, pt in enumerate(c["parts"], 1):
             self.parts[i] = dict(video=self.path(pt["video"]), start=float(pt.get("start", 0)),
-                                 periods=[int(k) for k in pt.get("periods", [])])
+                                 periods=[int(k) for k in pt.get("periods", [])],
+                                 **{k: pt[k] for k in ("lens", "lens_flip") if k in pt})
         self.OFFS = {i: pt["start"] for i, pt in self.parts.items()}
         # teams
         self.home = self._team(c["home"])
@@ -144,6 +145,12 @@ class Game:
         raise KeyError(f"{self.pname} {k} is in no part (game.json parts[].periods)")
 
     # rendered 2D videos: number of frames per part (written by render.py)
+    def lens(self, part, native=False):
+        """ffmpeg args for the lens facing the court (game.json "lens": 1/2, "lens_flip"; per part too)"""
+        p = self.parts[part]
+        return lens_args(p["video"], p.get("lens", self.cfg.get("lens", 1)),
+                         p.get("lens_flip", self.cfg.get("lens_flip", False)), native)
+
     def frames(self, part):
         f = self.work / "parts.json"
         if f.exists():
@@ -240,6 +247,56 @@ def font(G, size, weight=None):
         except Exception:
             pass
     return f
+
+
+LENS_PX = 1920   # analysis coordinates (hall.json, detections): one lens scaled to 1920x1920
+_LAYOUT = {}
+
+
+def lens_layout(video):
+    """how the lenses are stored: ("sbs", size) both side by side in one stream (4K: 3840x1920),
+    ("streams", size) one stream per lens (5.7K/8K), ("single", size) only one square image"""
+    video = str(video)
+    if video not in _LAYOUT:
+        lay = ("sbs", LENS_PX)
+        try:
+            r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
+                                "stream=width,height", "-of", "json", video], capture_output=True, text=True,
+                               creationflags=0x08000000 if os.name == "nt" else 0)
+            vs = [(int(x["width"]), int(x["height"])) for x in json.loads(r.stdout).get("streams", [])
+                  if x.get("width") and min(int(x["width"]), int(x["height"])) >= 960]
+            if len(vs) >= 2 and all(abs(w - h) < 8 for w, h in vs[:2]):
+                lay = ("streams", vs[0][1])
+            elif vs and vs[0][0] >= 1.9 * vs[0][1]:
+                lay = ("sbs", vs[0][1])
+            elif vs:
+                lay = ("single", min(vs[0]))
+        except Exception:
+            pass
+        _LAYOUT[video] = lay
+    return _LAYOUT[video]
+
+
+def lens_args(video, lens=1, flip=False, native=False):
+    """ffmpeg output args selecting one lens: (["-map", ...], "crop=...,scale=...", k)
+    k = lens size / LENS_PX (native=True keeps the full resolution, else scaled to LENS_PX)"""
+    mode, L = lens_layout(video)
+    lens = 2 if str(lens) == "2" else 1
+    if mode == "sbs":
+        m, f = ["-map", "0:v:0"], [f"crop={L}:{L}:{(lens - 1) * L}:0"]
+    elif mode == "streams":
+        m, f = ["-map", f"0:v:{lens - 1}"], [f"crop={L}:{L}"]
+    else:
+        m, f = ["-map", "0:v:0"], [f"crop={L}:{L}"]
+    if flip:
+        f.append("hflip,vflip")
+    if not native and L != LENS_PX:
+        f.append(f"scale={LENS_PX}:{LENS_PX}:flags=area")
+    return m, ",".join(f), (L / LENS_PX if native else 1.0)
+
+
+def vf(*parts):
+    return ",".join(p for p in parts if p)
 
 
 def ffmpeg_hw(G):

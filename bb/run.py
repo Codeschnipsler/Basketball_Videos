@@ -40,11 +40,11 @@ def stages(G, mode="check", edl=None, preview=None):
     if mode == "preview":
         p, t0, dur = preview
         return [Stage(f"det{p}", f"Personen erkennen, Teil {p} (GPU, lange)", ["detect.py", gd, p], [w(f"v{p}.npz")],
-                      [G.parts[p]["video"]]),
+                      [G.parts[p]["video"]], [G.lens(p)[:2]]),
                 Stage(f"cam{p}", f"Kamerapfad, Teil {p}", ["camera.py", gd, p], [w(f"v{p}_path.npz")],
                       [w(f"v{p}.npz")], [G.camera, G.court]),
                 Stage(f"preview{p}", f"Probeclip Teil {p} ab {t0} s", ["render.py", gd, p, "--start", t0, "--dur", dur,
-                      "--out", w(f"preview_{p}.mp4")], [w(f"preview_{p}.mp4")], [w(f"v{p}_path.npz")], [t0, dur])]
+                      "--out", w(f"preview_{p}.mp4")], [w(f"preview_{p}.mp4")], [w(f"v{p}_path.npz")], [t0, dur, G.lens(p, native=True)[:2]])]
     if mode == "check":
         dbb = dbbread.needed(G)
         if dbb:
@@ -53,12 +53,12 @@ def stages(G, mode="check", edl=None, preview=None):
                            [G.pbp], shots, [G.home.short, G.away.short, G.nper]))
         for p in parts:
             S.append(Stage(f"sb{p}", f"Anzeigetafel ausschneiden, Teil {p}", ["sbextract.py", gd, p], [w(f"sb{p}.npy")],
-                           [G.parts[p]["video"]], [G.scoreboard]))
+                           [G.parts[p]["video"]], [G.scoreboard, G.lens(p)[:2]]))
             S.append(Stage(f"sig{p}", f"Anzeigetafel auswerten, Teil {p}", ["sbanalyze.py", gd, p], [w(f"a{p}_sig.npz")],
                            [w(f"sb{p}.npy")], [G.scoreboard]))
         for p in parts:
             S.append(Stage(f"det{p}", f"Personen erkennen, Teil {p} (GPU, lange)", ["detect.py", gd, p], [w(f"v{p}.npz")],
-                           [G.parts[p]["video"]]))
+                           [G.parts[p]["video"]], [G.lens(p)[:2]]))
             S.append(Stage(f"cam{p}", f"Kamerapfad, Teil {p}", ["camera.py", gd, p], [w(f"v{p}_path.npz")],
                            [w(f"v{p}.npz")], [G.camera, G.court]))
         S.append(Stage("sync", "Körbe aus dem Spielbericht zuordnen", ["sync.py", gd],
@@ -73,7 +73,7 @@ def stages(G, mode="check", edl=None, preview=None):
                        [G.achtel, G.pbp], team_key))
         for p in parts:
             S.append(Stage(f"render{p}", f"2D-Video rendern, Teil {p} (GPU, lange)", ["render.py", gd, p],
-                           [o(f"Spiel_Teil{p}_2D.mp4")], [w(f"v{p}_path.npz"), G.parts[p]["video"]], [G.parts[p]["start"]]))
+                           [o(f"Spiel_Teil{p}_2D.mp4")], [w(f"v{p}_path.npz"), G.parts[p]["video"]], [G.parts[p]["start"], G.lens(p, native=True)[:2]]))
     if mode == "finish":
         S.append(Stage("edlimport", "Korrigierte Marker einlesen", ["edlimport.py", gd, edl],
                        [w("events_sync.csv")], [edl], [time.time()]))           # always

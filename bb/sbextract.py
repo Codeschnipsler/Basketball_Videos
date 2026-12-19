@@ -11,8 +11,9 @@ fps = game.arg(argv, "--fps", "2")
 G = game.load(argv[0]); part = int(argv[1])
 sb = G.scoreboard
 X, Y, W, H = sb["x"], sb["y"], sb["w"], sb["h"]
-p = subprocess.run(["ffmpeg", "-v", "error", *game.ffmpeg_hw(G), "-i", str(G.parts[part]["video"]), "-vf",
-                    f"fps={fps},crop={W}:{H}:{X}:{Y}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+lmap, lvf, _ = G.lens(part)
+p = subprocess.run(["ffmpeg", "-v", "error", *game.ffmpeg_hw(G), "-i", str(G.parts[part]["video"]), *lmap, "-vf",
+                    game.vf(f"fps={fps}", lvf, f"crop={W}:{H}:{X}:{Y}"), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                    capture_output=True)
 if p.returncode != 0:
     sys.exit(p.stderr.decode(errors="replace"))

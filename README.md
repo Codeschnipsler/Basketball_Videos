@@ -28,7 +28,10 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
 5. **Spieldaten** – Screenshots aus der DBB-App **oder** eine fertige Spielbericht-CSV
    (+ optional `achtel.json`), Korrekturen. Der Kader wird nicht eingegeben, sondern aus dem
    Spielbericht erzeugt (siehe unten).
-6. **Neue Halle?** „Halle einrichten…“: Spielfeld im Panorama umklicken, Anzeigetafel im Fisheye anklicken.
+6. **Neue Halle?** „Halle einrichten…“: zuerst die **Linse** wählen, die aufs Spielfeld schaut (1 oder 2,
+   ggf. „180° drehen“ – gilt fürs Spiel, `"lens"` in `game.json`), dann Spielfeld im Panorama umklicken und
+   Anzeigetafel im Fisheye anklicken. 4K-Dateien (beide Linsen nebeneinander) und 5,7K/8K-Dateien (eine
+   Spur je Linse) werden erkannt; gerendert wird in voller Auflösung der Linse.
 7. **Ausführen → Bis zur Kontrolle ausführen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange).
    Abbrechen und erneut starten ist jederzeit möglich – fertige Schritte werden übersprungen.
 8. **Kontrolle in Resolve:** `<Titel> Timeline.fcpxml` importieren, Achtel-Grenzen (grün/rot) und

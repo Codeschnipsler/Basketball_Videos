@@ -21,8 +21,10 @@ if start is None:
 out = out or str(G.o(f"Spiel_Teil{part}_2D.mp4"))
 P = np.load(G.w(f"v{part}_path.npz"))
 pfps = float(P["fps"])
-S, W, H = 1920, 1920, 1080
-Y0, CH = 400, 1216                       # vertical crop of the fisheye we need
+W, H = 1920, 1080
+lmap, lvf, KS = G.lens(part, native=True)    # full lens resolution; KS = lens px / 1920
+S = int(round(1920 * KS))
+Y0, CH = int(round(400 * KS)), int(round(1216 * KS))   # vertical crop of the fisheye we need
 FPS = game.FR
 dev = "cuda" if G.gpu and torch.cuda.is_available() else "cpu"
 if G.gpu and dev == "cpu":
@@ -31,7 +33,7 @@ if G.gpu and dev == "cpu":
 inp = ["ffmpeg", "-v", "error", *(game.ffmpeg_hw(G) if dev == "cuda" else []), "-ss", f"{start:.3f}", "-i", video]
 if dur:
     inp += ["-t", str(dur)]
-dec = subprocess.Popen(inp + ["-vf", f"crop={S}:{CH}:0:{Y0}", "-f", "rawvideo",
+dec = subprocess.Popen(inp + [*lmap, "-vf", game.vf(lvf, f"crop={S}:{CH}:0:{Y0}"), "-f", "rawvideo",
                               "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, bufsize=S * CH * 6)
 enc_cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-s", f"{W}x{H}", "-r", "30000/1001", "-i", "-",
@@ -88,9 +90,9 @@ with torch.no_grad():
         n = torch.sqrt(x3 * x3 + y2 * y2 + z3 * z3)
         theta = torch.acos(torch.clamp(z3 / n, -1, 1))
         phi = torch.atan2(y2, x3)
-        r = theta / half_fov * geo.RAD
-        mx = geo.CX + r * torch.cos(phi)
-        my = geo.CY + r * torch.sin(phi) - Y0
+        r = theta / half_fov * geo.RAD * KS
+        mx = geo.CX * KS + r * torch.cos(phi)
+        my = geo.CY * KS + r * torch.sin(phi) - Y0
         grid = torch.stack([(mx + 0.5) / S * 2 - 1, (my + 0.5) / CH * 2 - 1], -1)[None]
         img = torch.frombuffer(bytearray(buf), dtype=torch.uint8).to(dev, non_blocking=True)
         img = img.view(CH, S, 3).permute(2, 0, 1)[None].float()

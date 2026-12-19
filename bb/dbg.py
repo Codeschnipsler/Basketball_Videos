@@ -8,8 +8,9 @@ import game, geo
 G = game.load(sys.argv[1]); part = int(sys.argv[2]); T = float(sys.argv[3]); out = sys.argv[4]
 video, detf, pathf = str(G.parts[part]["video"]), G.w(f"v{part}.npz"), G.w(f"v{part}_path.npz")
 S = 1920
-raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(T), "-i", video, "-frames:v", "1", "-vf",
-                      f"crop={S}:{S}:0:0", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True).stdout
+lmap, lvf, _ = G.lens(part)
+raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(T), "-i", video, "-frames:v", "1", *lmap, "-vf",
+                      lvf, "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True).stdout
 img = np.frombuffer(raw, np.uint8).reshape(S, S, 3)
 mx, my = geo.pan_maps(); pan = cv2.remap(img, mx, my, cv2.INTER_LINEAR)
 d = np.load(detf); dets = d["dets"]; fps = float(d["fps"]); i = int(round(T * fps))
