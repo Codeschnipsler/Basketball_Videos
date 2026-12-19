@@ -7,7 +7,7 @@ in clubs/<id>/club.json; game.json references them by id and may override fields
 
 Usage in a script:  import game; G = game.load(sys.argv[1])
 """
-import csv, json, math, os, subprocess, sys
+import csv, json, math, os, re, subprocess, sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -101,7 +101,7 @@ class Game:
         self.output = self.path(c.get("output", "output"))
         self.pbp = self.path(c.get("pbp", "pbp.csv"))
         self.achtel = self.path(c.get("achtel", "achtel.json"))
-        self.roster = self.path(c.get("roster", "roster.json"))
+        self.kader_file = self.dir / "kader.json"   # generated from the report, local only (names)
         self.overrides = self.path(c.get("overrides", "overrides.json"))
         self.gpu = bool(c.get("gpu", True))
         self.font = c.get("font") or next((f for f in FONT_CANDIDATES if os.path.exists(f)), FONT_CANDIDATES[0])
@@ -183,10 +183,42 @@ class Game:
         A.setdefault("players", {})
         return A
 
+    def kader(self):
+        """squad per team, derived from the game report - only players who played:
+        everyone in the play-by-play, plus the own team's players with minutes in achtel.json;
+        names from the play-by-play, else from an earlier kader.json.
+        {"MTG": {"7": "Max Muster", ...}, "KSV": {...}}"""
+        K = {self.home.short: {}, self.away.short: {}}
+        if self.pbp.exists():
+            for r in self.read_pbp():
+                m = re.match(r"#?(\d+)\s*(.*)", r.get("player", "").strip())
+                if m and r["team"] in K:
+                    no, name = m.group(1), m.group(2).strip()
+                    if name or no not in K[r["team"]]:
+                        K[r["team"]][no] = name
+        if self.achtel.exists():
+            for plist in _json(self.achtel).get("players", {}).values():
+                for p in plist:
+                    no = str(p[0]).lstrip("#")
+                    if len(p) > 1 and p[1] not in ("", "0:00", "00:00"):
+                        K[self.own.short].setdefault(no, "")
+        if self.kader_file.exists():   # names read earlier (statistics screenshots); numbers stay as derived
+            for t, d in _json(self.kader_file).items():
+                for no, name in d.items():
+                    if t in K and no in K[t] and not K[t][no]:
+                        K[t][no] = name
+        return {t: dict(sorted(d.items(), key=lambda x: int(x[0]) if x[0].isdigit() else 999)) for t, d in K.items()}
+
+    def write_kader(self):
+        K = self.kader()
+        txt = json.dumps(K, ensure_ascii=False, indent=1)
+        if not self.kader_file.exists() or self.kader_file.read_text(encoding="utf-8") != txt:   # keep mtime
+            self.kader_file.write_text(txt, encoding="utf-8")
+        return K
+
     def read_roster(self):
-        if not self.roster.exists():
-            return {}
-        return _json(self.roster).get(self.own.short, {})
+        """names of the own team (number -> name)"""
+        return self.kader()[self.own.short]
 
     def overrides_data(self):
         return _json(self.overrides) if self.overrides.exists() else {}

@@ -5,7 +5,8 @@
                                          render overlays, rebuild timeline + markers
   python bb/run.py GAME --preview PART T [DUR]   camera test clip (default 60 s) from source
                                          time T -> work/preview_<PART>.mp4
-  options: --force (redo everything), --redo STAGE[,STAGE] (e.g. --redo cam1,render1), --list
+  options: --force (redo everything), --redo STAGE[,STAGE] (e.g. --redo cam1,render1),
+           --only STAGE[,STAGE] (e.g. --only dbb: just read the screenshots), --list
 
 Every stage is skipped if its outputs exist and nothing it depends on (input files, the
 relevant part of game.json) has changed since the last run - so after an abort or a change
@@ -13,7 +14,7 @@ of e.g. the camera settings simply start it again.  Log: work/logs/.
 """
 import hashlib, json, os, shutil, subprocess, sys, time
 from pathlib import Path
-import game
+import game, dbbread
 
 BB = Path(__file__).resolve().parent
 PY = sys.executable
@@ -45,6 +46,11 @@ def stages(G, mode="check", edl=None, preview=None):
                 Stage(f"preview{p}", f"Probeclip Teil {p} ab {t0} s", ["render.py", gd, p, "--start", t0, "--dur", dur,
                       "--out", w(f"preview_{p}.mp4")], [w(f"preview_{p}.mp4")], [w(f"v{p}_path.npz")], [t0, dur])]
     if mode == "check":
+        dbb = dbbread.needed(G)
+        if dbb:
+            shots = dbbread.screenshots(G)
+            S.append(Stage("dbb", f"Spielbericht aus {len(shots)} Screenshots lesen (Claude API)", ["dbbread.py", gd],
+                           [G.pbp], shots, [G.home.short, G.away.short, G.nper]))
         for p in parts:
             S.append(Stage(f"sb{p}", f"Anzeigetafel ausschneiden, Teil {p}", ["sbextract.py", gd, p], [w(f"sb{p}.npy")],
                            [G.parts[p]["video"]], [G.scoreboard]))
@@ -59,10 +65,10 @@ def stages(G, mode="check", edl=None, preview=None):
                        [w("events_sync.csv"), w("periods.json")],
                        [G.pbp, G.overrides] + [w(f"v{p}_path.npz") for p in parts] + [w(f"a{p}_sig.npz") for p in parts],
                        [G.cfg["parts"], G.nper, G.plen]))
-        if G.achtel.exists():
+        if G.achtel.exists() or dbb:
             for k in range(1, G.nper + 1):
                 S.append(Stage(f"stat{k}", f"Statistik {k}. {G.pname}", ["statcard.py", gd, k],
-                               [o(f"Statistik/Statistik_{G.pname}_{k}.mov")], [G.achtel, G.roster, G.pbp], team_key))
+                               [o(f"Statistik/Statistik_{G.pname}_{k}.mov")], [G.achtel, G.pbp, G.kader_file], team_key))
         S.append(Stage("end", "Endstand", ["endcard.py", gd], [o("Statistik/Endstand.mov")],
                        [G.achtel, G.pbp], team_key))
         for p in parts:
@@ -91,12 +97,18 @@ def preflight(G, mode):
         if not pt["periods"]:
             err.append(f"Teil {p}: keine {G.pname} zugeordnet")
     if mode != "preview":
-        if not G.pbp.exists():
-            err.append(f"Spielbericht fehlt: {G.pbp}")
-        if not G.achtel.exists():
+        shots = dbbread.screenshots(G)
+        if not G.pbp.exists() and not shots:
+            err.append(f"Spielbericht fehlt: {G.pbp} (oder Screenshots in {G.dir / 'screenshots'})")
+        if G.pbp.exists() and shots and not dbbread.needed(G):
+            warn.append("eigene Spielbericht-CSV vorhanden - Screenshots werden nicht ausgelesen")
+        if dbbread.needed(G):
+            try:
+                import anthropic  # noqa: F401
+            except ImportError:
+                err.append("Paket 'anthropic' fehlt (pip install anthropic) - oder Spielbericht als CSV eintragen")
+        elif not G.achtel.exists():
             warn.append(f"{G.achtel.name} fehlt: keine Statistik-Einblendungen, Endstand aus dem Spielbericht")
-        if not G.roster.exists():
-            warn.append(f"{G.roster.name} fehlt: Statistik ohne Vornamen")
     if not G.court:
         err.append("Spielfeld-Polygon fehlt (Halle einrichten)")
     for t in (G.home, G.away):
@@ -113,6 +125,7 @@ def main(argv):
     argv = list(argv)
     edl = game.arg(argv, "--finish")
     redo = game.arg(argv, "--redo", "")
+    only = game.arg(argv, "--only", "")
     pv = None
     if "--preview" in argv:
         j = argv.index("--preview"); rest = argv[j + 1:]
@@ -125,6 +138,13 @@ def main(argv):
     if edl:
         edl = str(Path(edl).resolve())
     S = stages(G, mode, edl, pv)
+    if only:
+        S = [s for s in S if s.name in only.split(",")]
+        if not S:
+            if "dbb" in only.split(","):
+                print("== Eigene oder von Hand geänderte Spielbericht-CSV vorhanden (bzw. keine Screenshots) - "
+                      "es wird nichts ausgelesen.", flush=True); return 0
+            print("FEHLER: kein passender Schritt für --only", only, flush=True); return 2
     if only_list:
         for s in S: print(f"{s.name:10s} {s.label}")
         return 0
@@ -168,6 +188,8 @@ def main(argv):
                     f"prüfen/verschieben, dann Marker als EDL exportieren und 'Nach Kontrolle fertigstellen'.",
            "finish": f"== FERTIG. Overlays, Timeline und Marker im Ausgabeordner {G.output} sind aktualisiert.",
            "preview": f"== PROBECLIP: {S[-1].outputs[0]}"}[mode]
+    if only:
+        msg = f"== FERTIG: {', '.join(s.label for s in S)}"
     print(msg, flush=True); log.write(msg + "\n")
     return 0
 

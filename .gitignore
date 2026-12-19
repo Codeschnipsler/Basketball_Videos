@@ -15,7 +15,7 @@ ovl/
 # Modellgewichte (yolov8m.pt liegt lokal neben detect.py)
 *.pt
 # Personenbezogene Daten (Namen der Kinder) – nicht ins öffentliche Repo
-games/*/roster.json
+games/*/roster.json   # alt, nicht mehr verwendet
 # Python
 __pycache__/
 *.pyc
@@ -26,3 +26,8 @@ games/*/work/
 games/*/output/
 games/*/pbp.csv
 games/*/screenshots/
+games/*/kader.json
+games/*/pbp_bak.csv
+games/*/pbp.csv.from_screenshots
+games/*/dbb_check.txt
+games/*/achtel_bak.json

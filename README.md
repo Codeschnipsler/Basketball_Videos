@@ -25,8 +25,9 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    und „Als Verein speichern“ → beim nächsten Spiel nur noch auswählen.
 4. **Videos** – die `.insv`-Dateien in Reihenfolge; *Start* = Sekunde, ab der die Kamera fest steht;
    *Abschnitte* = welche Achtel im Video liegen (z. B. 1-4 / 5-8).
-5. **Spieldaten** – Spielbericht-CSV, Statistik je Achtel (`achtel.json`), Kader (`roster.json`),
-   Screenshots aus der DBB-App, Korrekturen.
+5. **Spieldaten** – Screenshots aus der DBB-App **oder** eine fertige Spielbericht-CSV
+   (+ optional `achtel.json`), Korrekturen. Der Kader wird nicht eingegeben, sondern aus dem
+   Spielbericht erzeugt (siehe unten).
 6. **Neue Halle?** „Halle einrichten…“: Spielfeld im Panorama umklicken, Anzeigetafel im Fisheye anklicken.
 7. **Ausführen → Bis zur Kontrolle ausführen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange).
    Abbrechen und erneut starten ist jederzeit möglich – fertige Schritte werden übersprungen.
@@ -55,7 +56,7 @@ Jeder Schritt läuft nur, wenn seine Ergebnisse fehlen oder sich etwas geändert
 | Ordner | Inhalt |
 |---|---|
 | `bb/` | Skripte: `gui.py` (Oberfläche), `run.py` (Ablauf), `game.py` (Konfiguration), Pipeline-Schritte |
-| `games/<spiel>/` | pro Spiel: `game.json`, `overrides.json`, `achtel.json`; lokal (nicht im Repo): `pbp.csv`, `roster.json`, `screenshots/`, `work/`, `output/` |
+| `games/<spiel>/` | pro Spiel: `game.json`, `overrides.json`, `achtel.json`; lokal (nicht im Repo): `pbp.csv`, `kader.json`, `dbb_check.txt`, `screenshots/`, `work/`, `output/` |
 | `clubs/<id>/` | Vereine: `club.json` (Name, Kürzel, Farbe, Kartenfarben) + Logo |
 | `halls/<id>/` | Hallen: `hall.json` (Spielfeld-Polygon im Panorama, Ausschnitt der Anzeigetafel) |
 | `experiments/audio/` | Versuche zur Korberkennung per Ton – Ergebnis: taugt nicht (AUC ≈ 0,5) |
@@ -85,9 +86,28 @@ Optional: `"camera": {...}` (Zoom-Parameter, Vorgaben in `bb/game.py` → `CAMER
   (2PT/3PT/FT/FOUL), player ("#7 Name"), score_home, score_away`
 - **`achtel.json`**: `{"score": {"1": [heim, gast], …}, "players": {"1": [["19", "5:00", 4], …]}}` –
   Nummer, Spielzeit, Punkte des eigenen Teams je Achtel; `score` wird sonst aus dem Spielbericht berechnet
-- **`roster.json`**: `{"MTG": {"7": "Vorname Nachname"}}` – nur lokal (Namen von Kindern, Repo ist öffentlich)
+- **`kader.json`** wird erzeugt, nicht hochgeladen: alle, die laut Spielbericht gespielt haben (im
+  Spielverlauf vorkommen oder Spielminuten in `achtel.json` haben), mit Namen aus dem Spielbericht.
+  Wer nicht gespielt hat, steht nicht drin. Bleibt lokal (Namen von Kindern, Repo ist öffentlich).
 - **`overrides.json`**: `{"periods": {"2": {"start": 462}}, "pins": {"2|04:23|MTG": 515.0},
   "notes": {"26:45": "fälschlicherweise gezählt"}}` – Zeiten in Sekunden des Quellvideos
+
+### Screenshots aus der DBB-App (Claude API)
+
+Liegen Screenshots in `screenshots/` und keine eigene `pbp.csv`, liest der erste Schritt (`dbb`) sie
+per Claude API aus (`bb/dbbread.py`, Modell `claude-opus-5-5` mit serverseitigem Fallback bei
+Ablehnung) und schreibt `pbp.csv`, `achtel.json` und `kader.json`. Dazu `dbb_check.txt`: Prüfung des
+Punkteverlaufs gegen die Achtel-Ergebnisse und die Spielerpunkte, der abgeleitete Kader und die Stellen,
+bei denen Claude unsicher war. **Diese Datei vor der Kontrolle lesen.**
+
+- Zugang einmalig auf dem Rechner einrichten:
+  `ant auth login` (Anmeldung im Browser, Claude-Console-Konto) – oder die Umgebungsvariable
+  `ANTHROPIC_API_KEY` setzen.
+- Eine selbst eingetragene CSV hat Vorrang: dann wird nichts ausgelesen.
+- Eine ausgelesene CSV, die von Hand korrigiert wurde, wird nie überschrieben. Neue Screenshots
+  lösen nur ein erneutes Auslesen aus, solange die CSV unverändert ist; vorher wird
+  `pbp_bak.csv` / `achtel_bak.json` angelegt.
+- Rohantwort: `work/dbb_raw.json`. Von Hand: `python bb/run.py SPIEL --only dbb`.
 
 ## Erkenntnisse aus dem ersten Spiel
 

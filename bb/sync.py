@@ -148,5 +148,6 @@ for per in range(1, G.nper + 1):
 with open(G.w("events_sync.csv"), "w", newline="", encoding="utf-8-sig") as f:
     w = csv.DictWriter(f, fieldnames=list(out[0].keys()), delimiter=";"); w.writeheader(); w.writerows(out)
 json.dump({str(k): v for k, v in P.items()}, open(G.w("periods.json"), "w"), indent=1)
+G.write_kader()   # kader.json im Spielordner: wer gespielt hat (aus dem Spielbericht)
 for o in out:
     print(f"v{o['video']} {int(o['t_2d']//60):02d}:{o['t_2d']%60:04.1f}  A{o['period']} {o['clock']}  {o['team']} {o['event']:3s} {o['score_home']:>2}:{o['score_away']:<2} {o['source']:10s} {o['player']}")

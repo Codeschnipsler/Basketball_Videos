@@ -365,7 +365,7 @@ class App:
         self.gdir = None; self.cfg = {}; self.parts = []
         self.proc = None; self.q = queue.Queue()
         self.v = {k: tk.StringVar() for k in ("gdir", "title", "date", "hall", "pcount", "pmin", "pname", "own",
-                                              "footer", "work", "output", "pbp", "achtel", "roster")}
+                                              "footer", "work", "output", "pbp", "achtel")}
         self.gpu = tk.BooleanVar(value=True)
         self.force = tk.BooleanVar(value=False)
 
@@ -475,14 +475,22 @@ class App:
                       [("CSV", "*.csv"), ("Alle", "*.*")])
         self.path_row(f, 2, "Statistik je Abschnitt", "achtel", "file", "achtel.json: Spielminuten/Punkte je Spieler (optional)",
                       [("JSON", "*.json"), ("Alle", "*.*")])
-        self.path_row(f, 3, "Kader (Namen)", "roster", "file", "roster.json (optional, bleibt lokal)",
-                      [("JSON", "*.json"), ("Alle", "*.*")])
+        self.kader = tk.StringVar(value="")
+        ttk.Label(f, text="Kader").grid(row=3, column=0, sticky="nw", pady=3)
+        ttk.Label(f, textvariable=self.kader, foreground="#333", wraplength=760, justify="left").grid(
+            row=3, column=1, columnspan=2, sticky="w", pady=3)
         sf = ttk.LabelFrame(f, text="Screenshots aus der DBB-App", padding=8)
         sf.grid(row=4, column=0, columnspan=3, sticky="we", pady=10)
+        ttk.Label(sf, foreground="#666", wraplength=900, justify="left", text=(
+            "Ohne eigene Spielbericht-CSV werden die Screenshots beim Ausführen per Claude API ausgelesen "
+            "(API-Schlüssel nötig: ANTHROPIC_API_KEY oder 'ant auth login'). Ergebnis: pbp.csv, achtel.json. "
+            "Auffälligkeiten stehen in dbb_check.txt. Eine selbst eingetragene oder von Hand "
+            "geänderte CSV wird nie überschrieben.")).pack(side="bottom", anchor="w", pady=(6, 0))
         self.shots = tk.Listbox(sf, height=6, width=100); self.shots.pack(side="left", fill="x", expand=True)
         sb = ttk.Frame(sf); sb.pack(side="left", padx=6)
         ttk.Button(sb, text="Hinzufügen…", command=self.add_shots).pack(fill="x")
         ttk.Button(sb, text="Ordner öffnen", command=lambda: self.gdir and open_path(self.shot_dir())).pack(fill="x", pady=4)
+        ttk.Button(sb, text="Jetzt auslesen", command=self.read_shots).pack(fill="x")
         of = ttk.LabelFrame(f, text="Korrekturen (overrides.json) – Achtelgrenzen, feste Korbzeiten, Hinweise", padding=8)
         of.grid(row=5, column=0, columnspan=3, sticky="nsew")
         f.rowconfigure(5, weight=1); f.columnconfigure(2, weight=1)
@@ -517,7 +525,7 @@ class App:
     def defaults(self):
         self.gdir = None; self.cfg = {}; self.parts = []
         for k, v in dict(gdir="", title="", date=time.strftime("%Y-%m-%d"), hall="", pcount="8", pmin="5",
-                         pname="Achtel", own="away", footer="", work="", output="", pbp="", achtel="", roster="").items():
+                         pname="Achtel", own="away", footer="", work="", output="", pbp="", achtel="").items():
             self.v[k].set(v)
         p = prefs()
         self.home.fill({}); self.away.fill({})
@@ -541,10 +549,9 @@ class App:
         for k, v in dict(title=c.get("title", ""), date=c.get("date", ""), hall=c.get("hall", ""),
                          pcount=str(per.get("count", 8)), pmin=str(per.get("minutes", 5)), pname=per.get("name", "Achtel"),
                          own=c.get("own", "away"), footer=c.get("footer", ""), work=c.get("work", ""), output=c.get("output", ""),
-                         pbp=c.get("pbp", "pbp.csv"), achtel=c.get("achtel", "achtel.json"),
-                         roster=c.get("roster", "roster.json")).items():
+                         pbp=c.get("pbp", "pbp.csv"), achtel=c.get("achtel", "achtel.json")).items():
             self.v[k].set(v)
-        for key in ("pbp", "achtel", "roster"):
+        for key in ("pbp", "achtel"):
             if not self.abs(self.v[key].get()).exists(): self.v[key].set("")
         self.gpu.set(bool(c.get("gpu", True)))
         self.home.from_cfg(c.get("home", {}), self.gdir); self.away.from_cfg(c.get("away", {}), self.gdir)
@@ -557,7 +564,7 @@ class App:
             try: txt = json.dumps(json.loads(txt), indent=1, ensure_ascii=False) + "\n"
             except json.JSONDecodeError: pass
         self.ov.insert("1.0", txt)
-        self.refresh_parts(); self.refresh_shots()
+        self.refresh_parts(); self.refresh_shots(); self.show_kader()
         self.root.title(f"Basketball 360° → 2D – {c.get('title', self.gdir.name)}")
         save_prefs(last=str(self.gdir))
         self.show_stages()
@@ -614,7 +621,8 @@ class App:
                           "name": self.v["pname"].get().strip() or "Achtel"},
                  home=self.home.to_cfg(self.gdir), away=self.away.to_cfg(self.gdir), parts=self.parts, gpu=self.gpu.get(),
                  pbp=self.take_file("pbp", "pbp.csv"), achtel=self.take_file("achtel", "achtel.json"),
-                 roster=self.take_file("roster", "roster.json"), overrides="overrides.json")
+                 overrides="overrides.json")
+        c.pop("roster", None)
         if c["periods"]["minutes"] == int(c["periods"]["minutes"]): c["periods"]["minutes"] = int(c["periods"]["minutes"])
         for k in ("footer", "work", "output"):
             v = self.v[k].get().strip()
@@ -631,6 +639,7 @@ class App:
         except Exception as e:
             messagebox.showerror("Speichern", f"Gespeichert, aber die Konfiguration ist unvollständig:\n{e}"); return False
         if not quiet: self.status.set(f"Gespeichert: {self.gdir / 'game.json'}")
+        self.show_kader()
         self.show_stages()
         return True
 
@@ -711,6 +720,32 @@ class App:
         self.shots.delete(0, "end")
         if self.gdir and (self.gdir / "screenshots").exists():
             for p in sorted((self.gdir / "screenshots").iterdir()): self.shots.insert("end", p.name)
+
+    def read_shots(self):
+        if not self.gdir or not (self.gdir / "screenshots").exists():
+            messagebox.showinfo("Screenshots", "Erst Screenshots hinzufügen."); return
+        if self.v["pbp"].get().strip() and not messagebox.askyesno(
+                "Screenshots", "Es ist bereits ein Spielbericht eingetragen. Eine eigene oder von Hand geänderte CSV "
+                "wird nicht überschrieben - dann passiert nichts. Trotzdem starten?"):
+            return
+        self.after_run = self.shots_done
+        self.start(["--only", "dbb"], "check")
+
+    def show_kader(self):
+        try:
+            K = game.load(self.gdir).kader()
+            txt = "\n".join(f"{t}: " + (", ".join(f"#{n} {v}".strip() for n, v in d.items()) or "–") for t, d in K.items())
+            self.kader.set(txt + "\n(aus dem Spielbericht; nur wer gespielt hat)")
+        except Exception:
+            self.kader.set("wird aus dem Spielbericht erstellt (nur wer gespielt hat)")
+
+    def shots_done(self, rc):
+        self.show_kader()
+        for key, name in (("pbp", "pbp.csv"), ("achtel", "achtel.json")):
+            if (self.gdir / name).exists(): self.v[key].set(name)
+        rep = self.gdir / "dbb_check.txt"
+        if rc == 0 and rep.exists():
+            messagebox.showinfo("Screenshots ausgelesen", rep.read_text(encoding="utf-8")[:3000])
 
     def add_shots(self):
         if not self.gdir:
@@ -799,6 +834,11 @@ class App:
 
     def finished(self, rc):
         self.proc = None
+        cb, self.after_run = getattr(self, "after_run", None), None
+        if cb:
+            for b in (self.b_check, self.b_finish, self.b_prev): b.configure(state="normal")
+            self.b_stop.configure(state="disabled")
+            cb(rc); return
         for b in (self.b_check, self.b_finish, self.b_prev): b.configure(state="normal")
         self.b_stop.configure(state="disabled")
         if rc == 0 and "BEREIT ZUR KONTROLLE" in self.status.get():

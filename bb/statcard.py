@@ -3,7 +3,8 @@ Stats are for that period only (not cumulative), shown for the own team (game.js
 ProRes 4444 with alpha.
 Usage: python statcard.py GAME PERIOD [--out MOV] [--still PNG]
 Reads achtel.json {"score": {"1": [home, away]}, "players": {"1": [[no, "m:ss", pts], ...]}}
-(score is computed from pbp.csv if missing), roster.json (names, optional) and pbp.csv
+(score is computed from pbp.csv if missing; players may carry a 4th field: name) and pbp.csv;
+names come from the squad derived from the game report (game.Game.kader)
 (fouls = event FOUL of the own team in that period).
 Default output: output/Statistik/Statistik_<Name>_<PERIOD>.mov"""
 import sys, csv, json, math, subprocess
@@ -72,7 +73,7 @@ def card(row_alpha):
     d.text((W / 2, cy), f"{sh} : {sa}", font=f_score, fill=WHITE, anchor="mm")
     # player rows: own line-up of this period
     x0, x1, y0, rh = 260, W - 260, 400, 128
-    for i, (no, mins, pts) in enumerate(sorted(players, key=lambda p: -p[2])):
+    for i, (no, mins, pts) in enumerate((p[0], p[1], p[2]) for p in sorted(players, key=lambda p: -p[2])):
         a = row_alpha(i)
         if a <= 0: continue
         y = y0 + i * (rh + 18)
