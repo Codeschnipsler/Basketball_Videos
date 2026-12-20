@@ -85,7 +85,7 @@ Jeder Schritt läuft nur, wenn seine Ergebnisse fehlen oder sich etwas geändert
 ```
 
 Optional: `"camera": {...}` (Zoom-Parameter, Vorgaben in `bb/game.py` → `CAMERA_DEFAULTS`),
-`"footer"`, `"font"`, `"gpu": false`, `"hall_override": {"court": [...]}`; Teamfelder
+`"footer"`, `"font"`, `"gpu": false`, `"break_players": 10` (Pausenschwelle: Personen im Feld; sonst automatisch), `"hall_override": {"court": [...]}`; Teamfelder
 (`name`, `short`, `color`, `logo`, …) überschreiben die Vereinsdaten.
 
 ### Eingabedaten

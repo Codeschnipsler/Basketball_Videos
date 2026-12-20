@@ -27,7 +27,14 @@ def breaks(v):
     d = np.load(G.w(f"v{v}_path.npz"))
     fps = float(d["fps"]) if "fps" in d else 5.0
     c = uniform_filter1d(d["cnt"].astype(float), int(15 * fps))
-    low = np.where(c < 5)[0]
+    # threshold between "break" and "play": small halls have benches/spectators right at the line,
+    # so the count never drops below a fixed value - take the middle between the low (breaks,
+    # ~10 % of the time) and the usual level during play; game.json "break_players" overrides
+    c0 = c[int(OFFS[v] * fps):] if int(OFFS[v] * fps) < len(c) else c
+    lo, hi = np.percentile(c0, 5), np.percentile(c0, 75)
+    thr = float(G.cfg.get("break_players") or max(5.0, (lo + hi) / 2))
+    print(f"Teil {v}: Personen im Feld - Pausen ~{lo:.0f}, Spiel ~{hi:.0f}, Pause unter {thr:.1f}")
+    low = np.where(c < thr)[0]
     segs = np.split(low, np.where(np.diff(low) > 1)[0] + 1)
     b = [(s[0] / fps, s[-1] / fps) for s in segs if len(s)]
     return [(a, e) for a, e in b if a >= OFFS[v]]       # before the 2D video starts: set-up
@@ -47,26 +54,32 @@ def peaks(v):
 # the first period of a part starts one period length before its end; a period without
 # a following break gets an estimated end (average measured period length).
 P = {}
+order = []
 for v, pt in G.parts.items():
     B = breaks(v)
     print(f"breaks v{v}", [(round(a), round(b)) for a, b in B])
     for i, k in enumerate(pt["periods"]):
         end = B[i][0] - 3 if i < len(B) else None
         start = B[i - 1][1] + 5 if 0 < i <= len(B) else None
-        P[k] = dict(video=v, start=start, end=end, first=i == 0)
+        P[k] = dict(video=v, start=start, end=end, first=i == 0); order.append(k)
 full = [p for p in P.values() if p["start"] is not None and p["end"] is not None]
 scale = np.mean([(p["end"] - p["start"]) / L for p in full]) if full else 1.0
-for k, p in P.items():
+for j, k in enumerate(order):
+    p = P[k]
     first = p.pop("first")
-    if p["end"] is None and p["start"] is None:        # whole part without a break
-        p["start"] = OFFS[p["video"]]
+    if p["end"] is None and p["start"] is None:
+        if first:                                       # whole part without a break
+            p["start"] = OFFS[p["video"]]
+        else:                                           # no break found: follow the previous period
+            q = P[order[j - 1]]
+            p["start"] = q["end"] + 60.0; p["start_estimated"] = True
     if p["start"] is None:
         p["start"] = max(0.0, p["end"] - L) if first else p["end"] - L * scale
     if p["end"] is None:
         p["end"] = p["start"] + L * scale; p["end_estimated"] = True
 missing = [k for k in range(1, G.nper + 1) if k not in P]
 if missing:
-    sys.exit(f"{G.pname} {missing} not assigned to any part (game.json parts[].periods)")
+    sys.exit(f"{G.pname} {missing} keinem Video zugeordnet (Reiter 'Videos', Abschnitte)")
 P = dict(sorted(P.items()))
 OV = G.overrides_data()
 for k, v in OV.get("periods", {}).items():
