@@ -51,7 +51,10 @@ def fetch_weights(dst, tries=8):
 if not Path(G.yolo).exists():
     print("Lade das Erkennungsmodell yolov8m.pt (einmalig, 50 MB) ...", flush=True)
     fetch_weights(G.yolo)
+import logging
 from ultralytics import YOLO
+# newer ultralytics warns on every frame that 'half' is deprecated - harmless, keep the log readable
+logging.getLogger("ultralytics").addFilter(lambda r: "'half' is deprecated" not in r.getMessage())
 model = YOLO(G.yolo)
 
 S = 1920
