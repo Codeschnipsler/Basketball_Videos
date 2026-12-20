@@ -116,6 +116,15 @@ def preflight(G, mode):
             warn.append(f"Logo fehlt: {t.name}")
     if not Path(G.yolo).exists():
         warn.append(f"{G.yolo} fehlt - wird beim ersten Lauf heruntergeladen")
+    if G.gpu and mode in ("check", "preview"):
+        r = subprocess.run([sys.executable, "-c", "import torch; print(torch.__version__, torch.cuda.is_available())"],
+                           capture_output=True, text=True)
+        out = (r.stdout or "").split()
+        if len(out) < 2 or out[1] != "True":
+            err.append(f"torch ohne Grafikkarte ({out[0] if out else 'nicht installiert'}). Installieren mit:\n"
+                       "     venv\\Scripts\\pip uninstall -y torch torchvision\n"
+                       "     venv\\Scripts\\pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128\n"
+                       "   (oder im Reiter 'Spiel' die GPU abschalten - dann sehr langsam)")
     if not os.path.exists(G.font):
         warn.append(f"Schrift fehlt: {G.font}")
     return err, warn

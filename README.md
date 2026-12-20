@@ -9,11 +9,13 @@ Erstes Spiel: Kettwig – MTG, U12, 6.12.2026.
 ```
 cd Basketball_Videos
 python -m venv venv
-venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cu124
 venv\Scripts\pip install -r requirements.txt
+venv\Scripts\pip uninstall -y torch torchvision
+venv\Scripts\pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 ```
 
-ffmpeg (mit NVENC) muss im PATH sein. `yolov8m.pt` nach `bb/` legen (sonst lädt ultralytics es
+torch zuletzt und mit CUDA installieren (ultralytics bringt sonst die CPU-Version mit); der Ablauf
+prüft das vorab. ffmpeg (mit NVENC) muss im PATH sein. `yolov8m.pt` nach `bb/` legen (sonst lädt ultralytics es
 beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
 
 ## Ablauf mit der Oberfläche

@@ -1,4 +1,4 @@
-# torch mit CUDA vorher separat installieren, siehe README
+# torch mit CUDA danach separat installieren, siehe README
 ultralytics
 opencv-python
 numpy
