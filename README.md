@@ -27,6 +27,8 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    und „Als Verein speichern“ → beim nächsten Spiel nur noch auswählen.
 4. **Videos** – die `.insv`-Dateien in Reihenfolge; *Start* = Sekunde, ab der die Kamera fest steht;
    *Abschnitte* = welche Achtel im Video liegen (z. B. 1-4 / 5-8).
+   Nicht aufgenommene Achtel einfach weglassen: Sie bekommen keine Marker, Spielstand und Statistik
+   rechnen trotzdem mit dem vollständigen Spielbericht.
 5. **Spieldaten** – Screenshots aus der DBB-App **oder** eine fertige Spielbericht-CSV
    (+ optional `achtel.json`), Korrekturen. Der Kader wird nicht eingegeben, sondern aus dem
    Spielbericht erzeugt (siehe unten).

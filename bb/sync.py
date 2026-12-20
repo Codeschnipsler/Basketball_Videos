@@ -78,11 +78,14 @@ for j, k in enumerate(order):
     if p["end"] is None:
         p["end"] = p["start"] + L * scale; p["end_estimated"] = True
 missing = [k for k in range(1, G.nper + 1) if k not in P]
-if missing:
-    sys.exit(f"{G.pname} {missing} keinem Video zugeordnet (Reiter 'Videos', Abschnitte)")
+if missing:      # not recorded: no markers for them; score, statistics and final score still use the full report
+    print(f"Hinweis: {G.pname} {missing} keinem Video zugeordnet - gelten als nicht aufgenommen", flush=True)
+if not P:
+    sys.exit(f"Kein {G.pname} einem Video zugeordnet (Reiter 'Videos', Abschnitte)")
 P = dict(sorted(P.items()))
 OV = G.overrides_data()
 for k, v in OV.get("periods", {}).items():
+    if int(k) not in P: continue
     P[int(k)].update(v)
     if "end" in v: P[int(k)].pop("end_estimated", None)
 PINS = OV.get("pins", {})
@@ -94,7 +97,7 @@ rows = G.read_pbp()
 secs = game.secs
 
 out = []
-for per in range(1, G.nper + 1):
+for per in P:
     p = P[per]; v = p["video"]
     ev = [r for r in rows if int(r["period"]) == per and r["event"] in ("2PT", "3PT", "FT")]
     if not ev:
