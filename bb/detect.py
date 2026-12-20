@@ -13,6 +13,47 @@ G = game.load(argv[0]); part = int(argv[1])
 video, out = G.parts[part]["video"], G.w(f"v{part}.npz")
 pandir = G.w("pan"); pandir.mkdir(exist_ok=True)
 
+URLS = [f"https://github.com/ultralytics/assets/releases/download/{v}/yolov8m.pt" for v in ("v8.4.0", "v8.3.0", "v0.0.0")]
+
+
+def fetch_weights(dst, tries=8):
+    """download yolov8m.pt to dst; resumes after an aborted connection (.part file)"""
+    import time, urllib.request
+    part_f = Path(str(dst) + ".part")
+    for t in range(tries):
+        url = URLS[(t // 3) % len(URLS)]
+        try:
+            have = part_f.stat().st_size if part_f.exists() else 0
+            req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                if have and r.status != 206:
+                    have = 0                                     # server ignored the range: start over
+                total = have + int(r.headers.get("Content-Length", 0))
+                with open(part_f, "ab" if have else "wb") as f:
+                    shown = -1
+                    while True:
+                        b = r.read(1 << 20)
+                        if not b:
+                            break
+                        f.write(b); have += len(b)
+                        pct = int(100 * have / total) if total else 0
+                        if pct // 20 != shown:
+                            shown = pct // 20; print(f"   yolov8m.pt: {have / 1e6:.0f} von {total / 1e6:.0f} MB", flush=True)
+            if have >= 30e6:
+                part_f.replace(dst); return
+        except Exception as e:
+            print(f"   Download unterbrochen ({type(e).__name__}), neuer Versuch {t + 2}/{tries} ...", flush=True)
+            time.sleep(min(30, 5 * (t + 1)))
+    sys.exit(f"yolov8m.pt konnte nicht geladen werden. Bitte von Hand herunterladen:\n  {URLS[0]}\n"
+             f"und speichern als\n  {dst}")
+
+
+if not Path(G.yolo).exists():
+    print("Lade das Erkennungsmodell yolov8m.pt (einmalig, 50 MB) ...", flush=True)
+    fetch_weights(G.yolo)
+from ultralytics import YOLO
+model = YOLO(G.yolo)
+
 S = 1920
 cmd = ["ffmpeg", "-v", "error", *game.ffmpeg_hw(G), "-i", str(video)]
 if maxs:
@@ -21,9 +62,7 @@ lmap, lvf, _ = G.lens(part)
 cmd += [*lmap, "-vf", game.vf(f"fps={fps}", lvf), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
 p = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=S * S * 3 * 2)
 
-from ultralytics import YOLO
 mx, my = geo.pan_maps()
-model = YOLO(G.yolo if Path(G.yolo).exists() else "yolov8m.pt")     # downloads if missing
 rows = []          # frame, x1, y1, x2, y2, conf
 i = 0
 while True:
