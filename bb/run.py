@@ -12,7 +12,7 @@ Every stage is skipped if its outputs exist and nothing it depends on (input fil
 relevant part of game.json) has changed since the last run - so after an abort or a change
 of e.g. the camera settings simply start it again.  Log: work/logs/.
 """
-import hashlib, json, os, shutil, subprocess, sys, time
+import hashlib, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 import game, dbbread
 
@@ -116,6 +116,11 @@ def preflight(G, mode):
             warn.append(f"Logo fehlt: {t.name}")
     if not Path(G.yolo).exists():
         warn.append(f"{G.yolo} fehlt - wird beim ersten Lauf heruntergeladen")
+    kinds = {re.search(r"_(00|10)_", Path(pt["video"]).name).group(1) for pt in G.parts.values()
+             if re.search(r"_(00|10)_", Path(pt["video"]).name)}
+    if len(kinds) > 1:
+        err.append("Die Videos mischen Linsen-Dateien (_00_ und _10_). Bei 5,7K/8K speichert Insta360 jede Linse "
+                   "in einer eigenen Datei - für alle Teile die Dateien der Linse zum Spielfeld nehmen.")
     if G.gpu and mode in ("check", "preview"):
         r = subprocess.run([sys.executable, "-c", "import torch; print(torch.__version__, torch.cuda.is_available())"],
                            capture_output=True, text=True)

@@ -34,6 +34,9 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    ggf. „180° drehen“ – gilt fürs Spiel, `"lens"` in `game.json`), dann Spielfeld im Panorama umklicken und
    Anzeigetafel im Fisheye anklicken. 4K-Dateien (beide Linsen nebeneinander) und 5,7K/8K-Dateien (eine
    Spur je Linse) werden erkannt; gerendert wird in voller Auflösung der Linse.
+   Bei 5,7K legt die Kamera **jede Linse als eigene Datei** ab (`VID_…_00_….insv` / `VID_…_10_….insv`,
+   gleiche Uhrzeit): dann im Reiter „Videos“ für alle Teile die Dateien der Linse zum Spielfeld eintragen,
+   die Linsenwahl im Editor wirkt dort nicht.
 7. **Ausführen → Bis zur Kontrolle ausführen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange).
    Abbrechen und erneut starten ist jederzeit möglich – fertige Schritte werden übersprungen.
 8. **Kontrolle in Resolve:** `<Titel> Timeline.fcpxml` importieren, Achtel-Grenzen (grün/rot) und
