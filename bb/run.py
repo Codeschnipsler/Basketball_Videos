@@ -53,7 +53,8 @@ def stages(G, mode="check", edl=None, preview=None):
                            [G.pbp], shots, [G.home.short, G.away.short, G.nper]))
         for p in parts:
             S.append(Stage(f"sb{p}", f"Anzeigetafel ausschneiden, Teil {p}", ["sbextract.py", gd, p], [w(f"sb{p}.npy")],
-                           [G.parts[p]["video"]], [G.scoreboard, G.lens(p)[:2]]))
+                           [G.parts[p]["video"]],
+                           [G.scoreboard, G.lens(p)[:2], G.cfg.get("scoreboard_ref"), G.cfg.get("scoreboard_margin", 40), "track1"]))
             S.append(Stage(f"sig{p}", f"Anzeigetafel auswerten, Teil {p}", ["sbanalyze.py", gd, p], [w(f"a{p}_sig.npz")],
                            [w(f"sb{p}.npy")], [G.scoreboard]))
         for p in parts:

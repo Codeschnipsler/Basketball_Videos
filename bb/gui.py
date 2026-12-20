@@ -240,19 +240,26 @@ class HallEditor(tk.Toplevel):
         self.cfish = tk.Canvas(bot, width=int(1920 * self.FS), height=int(1920 * self.FS * 0.75), bg="#222", highlightthickness=0)
         self.cfish.pack(side="left")
         right = ttk.Frame(bot, padding=(10, 0)); right.pack(side="left", fill="y")
+        mf = ttk.Frame(right); mf.pack(anchor="w", pady=(0, 4))
+        ttk.Label(mf, text="Suchbereich ± (px)").pack(side="left")
+        self.margin = tk.StringVar(value=str(app.cfg.get("scoreboard_margin", 40)))
+        sp = ttk.Spinbox(mf, from_=10, to=150, increment=10, width=5, textvariable=self.margin, command=self.redraw)
+        sp.pack(side="left", padx=4); sp.bind("<Return>", lambda e: self.redraw())
         ttk.Label(right, text="Anzeigetafel (vergrößert)").pack(anchor="w")
         self.czoom = tk.Canvas(right, width=48 * 7, height=36 * 7, bg="#222", highlightthickness=0)
         self.czoom.pack(anchor="w")
         ttk.Label(right, foreground="#555", wraplength=380, justify="left", text=(
             "Gelb = Bereich der Spieluhr, Cyan = Bereich des Spielstands. Mit den Pfeiltasten verschieben "
-            "(1 px), mit Umschalt+Pfeil 10 px.")).pack(anchor="w", pady=6)
+            "(1 px), mit Umschalt+Pfeil 10 px. Das Bild, auf dem die Anzeige markiert wird, ist die Referenz: "
+            "wackelt die Kamera, sucht das Programm die Anzeige im gestrichelten Bereich.")).pack(anchor="w", pady=6)
         self.cpan.bind("<Button-1>", self.pan_down); self.cpan.bind("<B1-Motion>", self.pan_drag)
         self.cpan.bind("<Button-3>", self.pan_del); self.cpan.bind("<Button-2>", self.pan_del)
         self.cfish.bind("<Button-1>", self.fish_click)
         for k, (dx, dy) in {"Left": (-1, 0), "Right": (1, 0), "Up": (0, -1), "Down": (0, 1)}.items():
             self.bind(f"<{k}>", lambda e, dx=dx, dy=dy: self.nudge(dx, dy))
             self.bind(f"<Shift-{k}>", lambda e, dx=dx, dy=dy: self.nudge(10 * dx, 10 * dy))
-        self.drag = None; self.fish = None; self.pan = None
+        self.drag = None; self.fish = None; self.pan = None; self.fish_n = None; self.kn = 1.0
+        self.sb_ref = None                    # (part, second) of the frame the board was marked on
         self.after(100, self.load)
 
     def part_lens(self):
@@ -289,10 +296,11 @@ class HallEditor(tk.Toplevel):
     def _load(self, video, S):
         import numpy as np, cv2, geo
         from PIL import Image, ImageTk
-        lmap, lvf, _ = game.lens_args(video, self.lens.get(), self.flip.get())
+        lmap, lvf, kn = game.lens_args(video, self.lens.get(), self.flip.get(), native=True)
+        N = int(round(S * kn))
         p = subprocess.run(["ffmpeg", "-v", "error", "-ss", self.t.get(), "-i", str(video), "-frames:v", "1", *lmap, "-vf",
                             lvf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, **NOWIN)
-        if len(p.stdout) < S * S * 3:
+        if len(p.stdout) < N * N * 3:
             msg = p.stderr.decode(errors="replace")[-500:].strip()
             if not msg:
                 try:
@@ -304,7 +312,8 @@ class HallEditor(tk.Toplevel):
             self.shown.set("Kein Bild geladen - angezeigt wird noch das vorherige.")
             messagebox.showerror("Halle", "Bild konnte nicht gelesen werden:\n" + msg, parent=self)
             return
-        img = np.frombuffer(p.stdout[:S * S * 3], np.uint8).reshape(S, S, 3)
+        self.fish_n = np.frombuffer(p.stdout[:N * N * 3], np.uint8).reshape(N, N, 3); self.kn = kn
+        img = self.fish_n if N == S else cv2.resize(self.fish_n, (S, S), interpolation=cv2.INTER_AREA)
         mx, my = geo.pan_maps()
         self.pan = cv2.remap(img, mx, my, cv2.INTER_LINEAR)
         self.fish = img
@@ -335,14 +344,18 @@ class HallEditor(tk.Toplevel):
             sb = self.sb; y0 = self._fy0
             f.create_rectangle(sb["x"] * self.FS, (sb["y"] - y0) * self.FS, (sb["x"] + sb["w"]) * self.FS,
                                (sb["y"] + sb["h"] - y0) * self.FS, outline="red", width=2)
+            m = self.marg()
+            f.create_rectangle((sb["x"] - m) * self.FS, (sb["y"] - m - y0) * self.FS, (sb["x"] + sb["w"] + m) * self.FS,
+                               (sb["y"] + sb["h"] + m - y0) * self.FS, outline="orange", dash=(4, 3))
             self.draw_zoom()
 
     def draw_zoom(self):
         from PIL import Image, ImageTk
         sb = self.sb; z = 7
-        crop = self.fish[sb["y"]:sb["y"] + sb["h"], sb["x"]:sb["x"] + sb["w"]]
+        k = self.kn                            # crop from the full-resolution lens image, smooth enlargement
+        crop = self.fish_n[int(sb["y"] * k):int((sb["y"] + sb["h"]) * k), int(sb["x"] * k):int((sb["x"] + sb["w"]) * k)]
         if crop.size == 0: return
-        self._zimg = ImageTk.PhotoImage(Image.fromarray(crop).resize((sb["w"] * z, sb["h"] * z), Image.NEAREST))
+        self._zimg = ImageTk.PhotoImage(Image.fromarray(crop).resize((sb["w"] * z, sb["h"] * z), Image.LANCZOS))
         c = self.czoom; c.delete("all"); c.configure(width=sb["w"] * z, height=sb["h"] * z)
         c.create_image(0, 0, image=self._zimg, anchor="nw")
         c0, c1 = sb["cols"]
@@ -387,10 +400,16 @@ class HallEditor(tk.Toplevel):
         if self.fish is None: return
         self.sb["x"] = int(e.x / self.FS - self.sb["w"] / 2)
         self.sb["y"] = int(e.y / self.FS + self._fy0 - self.sb["h"] / 2)
-        self.redraw()
+        self.sb_ref = (int(self.part.get()), float(self.t.get())); self.redraw()
 
     def nudge(self, dx, dy):
-        self.sb["x"] += dx; self.sb["y"] += dy; self.redraw()
+        self.sb["x"] += dx; self.sb["y"] += dy
+        if self.fish is not None: self.sb_ref = (int(self.part.get()), float(self.t.get()))
+        self.redraw()
+
+    def marg(self):
+        try: return max(10, min(150, int(float(self.margin.get()))))
+        except ValueError: return 40
 
     def save(self):
         hid = re.sub(r"[^a-z0-9_-]", "", self.name.get().strip().lower().replace(" ", "-"))
@@ -409,6 +428,8 @@ class HallEditor(tk.Toplevel):
             p.setdefault("lens", int(c.get("lens", 1)))
             if c.get("lens_flip") and "lens_flip" not in p: p["lens_flip"] = True
         c.pop("lens", None); c.pop("lens_flip", None)
+        if self.sb_ref: c["scoreboard_ref"] = {"part": self.sb_ref[0], "t": self.sb_ref[1]}
+        c["scoreboard_margin"] = self.marg()
         if self.app.gdir and self.app.parts: self.app.save(quiet=True)
         info = ", ".join(f"Teil {i + 1}: Linse {p['lens']}{' gedreht' if p.get('lens_flip') else ''}"
                          for i, p in enumerate(self.app.parts))
