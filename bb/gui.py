@@ -205,8 +205,8 @@ class HallEditor(tk.Toplevel):
         self.poly, self.sb = [], dict(game.SCOREBOARD_DEFAULTS)
         self.name = tk.StringVar(value=hall_id or "")
         self.part = tk.StringVar(value="1"); self.t = tk.StringVar(value="120")
-        self.lens = tk.StringVar(value=str(app.cfg.get("lens", 1)))
-        self.flip = tk.BooleanVar(value=bool(app.cfg.get("lens_flip", False)))
+        self.lens = tk.StringVar(); self.flip = tk.BooleanVar()
+        self.part_lens()
         if hall_id and (REPO / "halls" / hall_id / "hall.json").exists():
             h = json.load(open(REPO / "halls" / hall_id / "hall.json", encoding="utf-8-sig"))
             self.poly = [tuple(p) for p in h.get("court", [])]
@@ -215,22 +215,25 @@ class HallEditor(tk.Toplevel):
         ttk.Label(top, text="Hallen-Name").pack(side="left")
         ttk.Entry(top, textvariable=self.name, width=16).pack(side="left", padx=4)
         ttk.Label(top, text="   Bild aus Video Teil").pack(side="left")
-        ttk.Combobox(top, textvariable=self.part, values=[str(i + 1) for i in range(len(app.parts))] or ["1"],
-                     width=3, state="readonly").pack(side="left")
+        pc = ttk.Combobox(top, textvariable=self.part, values=[str(i + 1) for i in range(len(app.parts))] or ["1"],
+                          width=3, state="readonly"); pc.pack(side="left")
+        pc.bind("<<ComboboxSelected>>", lambda e: (self.part_lens(), self.load()))
         ttk.Label(top, text="bei Sekunde").pack(side="left", padx=(6, 0))
         ttk.Entry(top, textvariable=self.t, width=6).pack(side="left", padx=4)
         ttk.Label(top, text="   Linse").pack(side="left")
         cb = ttk.Combobox(top, textvariable=self.lens, values=["1", "2"], width=3, state="readonly"); cb.pack(side="left", padx=4)
-        cb.bind("<<ComboboxSelected>>", lambda e: self.load())
-        ttk.Checkbutton(top, text="180° drehen", variable=self.flip, command=self.load).pack(side="left", padx=4)
+        cb.bind("<<ComboboxSelected>>", lambda e: self.set_lens())
+        ttk.Checkbutton(top, text="180° drehen", variable=self.flip, command=self.set_lens).pack(side="left", padx=4)
         ttk.Button(top, text="Bild laden", command=self.load).pack(side="left", padx=4)
         ttk.Button(top, text="Polygon löschen", command=self.clear).pack(side="left", padx=4)
         ttk.Button(top, text="Speichern", command=self.save).pack(side="right")
         ttk.Label(self, padding=(6, 0), foreground="#555", wraplength=1060, justify="left", text=(
             "Panorama: Klick = Eckpunkt hinzufügen, Punkt ziehen = verschieben, Rechtsklick = Punkt löschen. "
             "Nur das Spielfeld einschließen (keine Zuschauer/Bänke).  Fisheye unten: Klick auf die Mitte der Anzeigetafel.  "
-            "Zuerst die Linse wählen, die aufs Spielfeld schaut (gilt für dieses Spiel; steht das Bild Kopf: 180° drehen).")
+            "Für jeden Teil die Linse wählen, die aufs Spielfeld schaut (steht das Bild Kopf: 180° drehen).")
         ).pack(fill="x")
+        self.shown = tk.StringVar(value="")
+        ttk.Label(self, textvariable=self.shown, padding=(6, 2), foreground="#06c").pack(fill="x")
         self.cpan = tk.Canvas(self, width=int(2400 * self.PS), height=int(760 * self.PS), bg="#222", highlightthickness=0)
         self.cpan.pack(padx=6, pady=6)
         bot = ttk.Frame(self); bot.pack(fill="x", padx=6, pady=(0, 6))
@@ -252,6 +255,22 @@ class HallEditor(tk.Toplevel):
         self.drag = None; self.fish = None; self.pan = None
         self.after(100, self.load)
 
+    def part_lens(self):
+        """show the lens stored for the selected part (default: game setting, else 1)"""
+        c, i = self.app.cfg, int(self.part.get()) - 1
+        p = self.app.parts[i] if i < len(self.app.parts) else {}
+        self.lens.set(str(p.get("lens", c.get("lens", 1))))
+        self.flip.set(bool(p.get("lens_flip", c.get("lens_flip", False))))
+
+    def set_lens(self):
+        """lens choice applies to the selected part"""
+        i = int(self.part.get()) - 1
+        if i < len(self.app.parts):
+            self.app.parts[i]["lens"] = int(self.lens.get())
+            if self.flip.get(): self.app.parts[i]["lens_flip"] = True
+            else: self.app.parts[i].pop("lens_flip", None)
+        self.load()
+
     def load(self):
         import numpy as np, cv2, geo
         from PIL import Image, ImageTk
@@ -260,6 +279,16 @@ class HallEditor(tk.Toplevel):
             messagebox.showinfo("Halle", "Erst im Reiter 'Videos' ein Video eintragen.", parent=self); return
         video = self.app.abs(parts[int(self.part.get()) - 1]["video"])
         S = 1920
+        self.shown.set(f"lädt … Teil {self.part.get()}, Linse {self.lens.get()}, Sekunde {self.t.get()}")
+        self.config(cursor="watch"); self.update()
+        try:
+            self._load(video, S)
+        finally:
+            self.config(cursor="")
+
+    def _load(self, video, S):
+        import numpy as np, cv2, geo
+        from PIL import Image, ImageTk
         lmap, lvf, _ = game.lens_args(video, self.lens.get(), self.flip.get())
         p = subprocess.run(["ffmpeg", "-v", "error", "-ss", self.t.get(), "-i", str(video), "-frames:v", "1", *lmap, "-vf",
                             lvf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, **NOWIN)
@@ -272,6 +301,7 @@ class HallEditor(tk.Toplevel):
                     msg = f"Sekunde {self.t.get()} liegt hinter dem Videoende - Teil {self.part.get()} ist {d:.0f} s lang."
                 except ValueError:
                     msg = "kein Bild zu dieser Sekunde"
+            self.shown.set("Kein Bild geladen - angezeigt wird noch das vorherige.")
             messagebox.showerror("Halle", "Bild konnte nicht gelesen werden:\n" + msg, parent=self)
             return
         img = np.frombuffer(p.stdout[:S * S * 3], np.uint8).reshape(S, S, 3)
@@ -284,6 +314,11 @@ class HallEditor(tk.Toplevel):
         fim = Image.fromarray(img).resize((int(1920 * self.FS), int(1920 * self.FS))).crop((0, int(1920 * self.FS) - h, int(1920 * self.FS), int(1920 * self.FS)))
         self._fy0 = 1920 - h / self.FS          # top of the shown part of the fisheye (source px)
         self._fimg = ImageTk.PhotoImage(fim)
+        mode, L = game.lens_layout(video)
+        how = {"sbs": f"beide Linsen in einer Datei ({2 * L}x{L})", "streams": f"eine Spur je Linse ({L}x{L})",
+               "single": f"nur EINE Linse in dieser Datei ({L}x{L}) - Linsenwahl wirkt hier nicht"}[mode]
+        self.shown.set(f"Angezeigt: Teil {self.part.get()} ({Path(video).name}), Linse {self.lens.get()}"
+                       f"{', gedreht' if self.flip.get() else ''}, Sekunde {self.t.get()}  –  {how}")
         self.redraw()
 
     def redraw(self):
@@ -369,10 +404,15 @@ class HallEditor(tk.Toplevel):
         h["court"] = [list(map(int, p)) for p in self.poly]; h["scoreboard"] = self.sb
         json.dump(h, open(f, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
         self.app.refresh_lists(); self.app.v["hall"].set(hid)
-        self.app.cfg["lens"] = int(self.lens.get()); self.app.cfg["lens_flip"] = self.flip.get()
-        if not self.app.cfg["lens_flip"]: self.app.cfg.pop("lens_flip")
+        c = self.app.cfg
+        for p in self.app.parts:            # lens per part (game default for parts not looked at)
+            p.setdefault("lens", int(c.get("lens", 1)))
+            if c.get("lens_flip") and "lens_flip" not in p: p["lens_flip"] = True
+        c.pop("lens", None); c.pop("lens_flip", None)
         if self.app.gdir and self.app.parts: self.app.save(quiet=True)
-        messagebox.showinfo("Halle", f"Gespeichert: halls/{hid}/hall.json\nLinse {self.lens.get()} gilt für dieses Spiel.", parent=self)
+        info = ", ".join(f"Teil {i + 1}: Linse {p['lens']}{' gedreht' if p.get('lens_flip') else ''}"
+                         for i, p in enumerate(self.app.parts))
+        messagebox.showinfo("Halle", f"Gespeichert: halls/{hid}/hall.json\n{info}", parent=self)
 
 
 # ============================================================================
