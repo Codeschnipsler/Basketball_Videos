@@ -264,7 +264,15 @@ class HallEditor(tk.Toplevel):
         p = subprocess.run(["ffmpeg", "-v", "error", "-ss", self.t.get(), "-i", str(video), "-frames:v", "1", *lmap, "-vf",
                             lvf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, **NOWIN)
         if len(p.stdout) < S * S * 3:
-            messagebox.showerror("Halle", "Bild konnte nicht gelesen werden:\n" + p.stderr.decode(errors="replace")[-500:], parent=self)
+            msg = p.stderr.decode(errors="replace")[-500:].strip()
+            if not msg:
+                try:
+                    d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                              str(video)], capture_output=True, text=True, **NOWIN).stdout.strip())
+                    msg = f"Sekunde {self.t.get()} liegt hinter dem Videoende - Teil {self.part.get()} ist {d:.0f} s lang."
+                except ValueError:
+                    msg = "kein Bild zu dieser Sekunde"
+            messagebox.showerror("Halle", "Bild konnte nicht gelesen werden:\n" + msg, parent=self)
             return
         img = np.frombuffer(p.stdout[:S * S * 3], np.uint8).reshape(S, S, 3)
         mx, my = geo.pan_maps()
