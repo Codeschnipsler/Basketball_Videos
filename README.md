@@ -64,8 +64,9 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
 9. **② Marker übernehmen…** → diese EDL wählen. Die Körbe des Spielberichts werden je Achtel und Team
    der Reihe nach auf die Marker gelegt; der Spielstand wird in der Reihenfolge der Marker berechnet
    (vertauschte Einträge am Anschreibetisch werden so korrigiert). Im Log: Körbe je Achtel, Warnungen
-   bei abweichender Anzahl. Fehlt ein Marker, wird der Korb anhand der Spieluhr dazwischen geschätzt
-   (Name beginnt mit **PRÜFEN**); übrige Marker werden **rosa**. Einträge, die den Spielstand nicht ändern
+   bei abweichender Anzahl. **Die Marker bestimmen die Zeit** – aus dem Spielbericht kommen nur Reihenfolge,
+   Punkte und Schütze, keine Uhrzeiten. Weicht die Anzahl ab, zeigt die Abfolge beider Teams, welcher
+   Eintrag keinen Marker hat; er wird zwischen seine Nachbarn gelegt (Name beginnt mit **PRÜFEN**); übrige Marker werden **rosa**. Einträge, die den Spielstand nicht ändern
    (doppelt erfasst), brauchen keinen Marker. Ein Achtel darf in der nächsten Videodatei enden.
    Danach entstehen die Scoreboard-Overlays – nur für das, was in die fertige Timeline kommt, ein Stück je
    Achtel (`Scoreboard_Achtel_<k>.mov`); bei einem erneuten ② werden nur Stücke neu gerendert, deren Bild

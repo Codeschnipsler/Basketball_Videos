@@ -36,30 +36,19 @@ def gt(part, ts):                                 # position on the timeline (pa
     return sum(LEN[p] for p in G.parts if p < part) + ts - G.OFFS[part]
 
 
-def align(model, mt):
-    """markers (times mt) to events (expected times model), both in order; the smaller list is used
-    completely, the rest is left out where it fits worst -> list per event: marker index or None"""
-    n, m = len(model), len(mt)
-    if n == m:
-        return list(range(n))
-    INF = float("inf")
-    D = [[INF] * (m + 1) for _ in range(n + 1)]; D[0] = [0.0] * (m + 1) if n < m else [0.0] + [INF] * m
-    for i in range(1, n + 1):
-        D[i][0] = 0.0 if n > m else INF
-    for i in range(1, n + 1):
-        for j in range(1, m + 1):
-            D[i][j] = min(D[i - 1][j - 1] + abs(model[i - 1] - mt[j - 1]),
-                          D[i - 1][j] if n > m else INF,       # event without marker
-                          D[i][j - 1] if n < m else INF)       # marker left over
-    hit, i, j = [None] * n, n, m
-    while i > 0 and j > 0:
-        if D[i][j] == D[i - 1][j - 1] + abs(model[i - 1] - mt[j - 1]):
-            hit[i - 1] = j - 1; i -= 1; j -= 1
-        elif n > m and D[i][j] == D[i - 1][j]:
-            i -= 1
-        else:
-            j -= 1
-    return hit
+def lcs(a, b):
+    """longest common subsequence of two team sequences -> [(i, j)] matched positions"""
+    n, m = len(a), len(b)
+    D = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            D[i][j] = D[i + 1][j + 1] + 1 if a[i] == b[j] else max(D[i + 1][j], D[i][j + 1])
+    out, i, j = [], 0, 0
+    while i < n and j < m:
+        if a[i] == b[j] and D[i][j] == D[i + 1][j + 1] + 1: out.append((i, j)); i += 1; j += 1
+        elif D[i + 1][j] >= D[i][j + 1]: i += 1
+        else: j += 1
+    return out
 
 
 marks = []
@@ -156,36 +145,48 @@ for team, ck in ((HOME, "home"), (AWAY, "away")):
             warn.append(f"Korb-Marker {team} {where(m['part'], m['t'])} liegt {best[0]:.0f} s außerhalb des "
                         f"{best[1]}. {G.pname}s - zugeordnet")
         m["per"] = best[1]
+# The markers decide the time of every basket; the report only gives the order and the scorer.
+# Per team the k-th entry of the report goes on the k-th marker of that team. Only if the numbers differ,
+# the sequence of both teams (report vs. markers) shows which entry has no marker / which marker is extra.
 for kk, p in sorted(P.items()):
-    for team, ck in ((HOME, "home"), (AWAY, "away")):
-        ev = [r for r in scoring if int(r["period"]) == kk and r["team"] == team]
-        mk = sorted((m for m in marks if m["col"] == C[ck] and m.get("per") == kk), key=lambda m: m["g"])
-        if len(ev) != len(mk):
-            warn.append(f"{kk}. {G.pname} {team}: {len(mk)} Marker, {len(ev)} Punkte-Einträge im Spielbericht"
-                        + (" - übrige Marker rosa" if len(mk) > len(ev) else
-                           " - fehlende Körbe geschätzt (Name beginnt mit PRÜFEN)"))
-        a, b = PG[kk]
-        model = [a + (L - game.secs(r["clock_remaining"])) / L * (b - a) for r in ev]
-        hit = align(model, [m["g"] for m in mk])
-        for j, m in enumerate(mk):
-            if j not in hit:
+    a, b = PG[kk]
+    rep = [r for r in scoring if int(r["period"]) == kk]
+    mks = sorted((m for m in marks if m.get("per") == kk), key=lambda m: m["g"])
+    mteam = [HOME if m["col"] == C["home"] else AWAY for m in mks]
+    pairs = None
+    tm = {}                                         # id(report row) -> marker
+    for team in (HOME, AWAY):
+        ev = [r for r in rep if r["team"] == team]
+        mk = [m for m, t in zip(mks, mteam) if t == team]
+        if len(ev) == len(mk):
+            tm.update({id(r): m for r, m in zip(ev, mk)}); continue
+        warn.append(f"{kk}. {G.pname} {team}: {len(mk)} Marker, {len(ev)} Punkte-Einträge im Spielbericht"
+                    + (" - übrige Marker rosa" if len(mk) > len(ev) else " - Korb ohne Marker: Name beginnt mit PRÜFEN"))
+        if pairs is None:
+            pairs = lcs([r["team"] for r in rep], mteam)
+        used = set()
+        for i, j in pairs:
+            if rep[i]["team"] == team:
+                tm[id(rep[i])] = mks[j]; used.add(id(mks[j]))
+        for m in mk:
+            if id(m) not in used:
                 extra.append(dict(m, why=f"überzählig {team}"))
-        last = a
-        for i, r in enumerate(ev):
-            if hit[i] is not None:
-                t, src = mk[hit[i]]["g"], "marker"
-            else:                                   # no marker: between the neighbours, by the game clock
-                nxt = next((mk[hit[q]]["g"] for q in range(i + 1, len(ev)) if hit[q] is not None), b)
-                t, src = min(max(model[i], last + 1.0), max(nxt - 1.0, last + 1.0)), "fehlt"
-            last = t
-            part, ts = fromg(t)
-            out.append(dict(video=part, t_src=round(ts, 1), t_2d=round(ts - G.OFFS[part], 1), g=t,
-                            source=src, period=kk, clock=r["clock_remaining"], team=team, event=r["event"],
-                            player=r["player"], score_home=0, score_away=0,
-                            note=NOTES.get(f"{r['score_home']}:{r['score_away']}", ""), _r=r))
+    # entries without a marker: between their neighbours in the order of the report
+    times = [tm[id(r)]["g"] if id(r) in tm else None for r in rep]
+    for i, r in enumerate(rep):
+        if times[i] is None:
+            prev = max([x for x in times[:i] if x is not None] or [a])
+            nxt = min([x for x in times[i + 1:] if x is not None and x > prev] or [b])
+            times[i] = prev + min(2.0, (nxt - prev) / 2)
+        src = "marker" if id(r) in tm else "fehlt"
+        t = times[i]
+        part, ts = fromg(t)
+        out.append(dict(video=part, t_src=round(ts, 1), t_2d=round(ts - G.OFFS[part], 1), g=t,
+                        source=src, period=kk, clock=r["clock_remaining"], team=r["team"], event=r["event"],
+                        player=r["player"], score_home=0, score_away=0,
+                        note=NOTES.get(f"{r['score_home']}:{r['score_away']}", ""), _r=r))
     order = [o["_r"] for o in sorted((o for o in out if o["period"] == kk), key=lambda o: o["g"])]
-    report = [r for r in scoring if int(r["period"]) == kk]
-    if [r["team"] for r in order] != [r["team"] for r in report]:
+    if [r["team"] for r in order] != [r["team"] for r in rep]:
         swaps.append(kk)
 
 # ---- running score in the order of the markers (periods not recorded: order of the report) ----
