@@ -78,7 +78,8 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    Alles vor dem ersten grünen Marker und zwischen rotem und nächstem grünen Marker ist herausgeschnitten;
    der Schnitt liegt verdeckt unter der Statistik-Einblendung (sie beginnt am roten Marker, das nächste
    Achtel erscheint genau am grünen Marker). Dazu `<Titel> Marker.edl` in denselben Farben.
-   Ohne `achtel.json` zeigen die Statistik-Karten nur den Spielstand (keine Spieler).
+   Ohne `achtel.json` kommen Punkte und Fouls der Spieler aus dem Spielbericht (ohne Spielminuten).
+   Die Einblendungen entstehen in ②; gelöschte oder veraltete werden dort neu erzeugt.
    Intro: Datum (`"date"`) und Wettbewerb (`"event"`, z. B. „U12 Kreisliga“) aus `game.json`, wenn gesetzt.
 10. **Endkontrolle in Resolve:** `<Titel> Timeline.fcpxml` importieren, Marker-EDL als Timeline-Marker
    dazu (Rechtsklick → Timelines → Importieren → Timeline-Marker aus EDL). Passt alles: direkt rendern.

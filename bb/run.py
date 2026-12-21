@@ -58,16 +58,6 @@ def stages(G, mode="check", edl=None, preview=None):
                            [G.parts[p]["video"]], [G.lens(p)[:2]]))
             S.append(Stage(f"cam{p}", f"Kamerapfad, Teil {p}", ["camera.py", gd, p], [w(f"v{p}_path.npz")],
                            [w(f"v{p}.npz")], [G.camera, G.court]))
-        for k in range(1, G.nper + 1):            # without achtel.json: score of the period only, no players
-            S.append(Stage(f"stat{k}", f"Statistik {k}. {G.pname}", ["statcard.py", gd, k],
-                           [o(f"Statistik/Statistik_{G.pname}_{k}.mov")], [G.achtel, G.pbp, G.kader_file], team_key + ["v2"]))
-        S.append(Stage("stat0", "Statistik ganzes Spiel", ["statcard.py", gd, 0], [o("Statistik/Statistik_Spiel.mov")],
-                       [G.achtel, G.pbp, G.kader_file], team_key))
-        S.append(Stage("end", f"Endstand ({G.pname}-Übersicht)", ["endcard.py", gd], [o("Statistik/Endstand.mov")],
-                       [G.achtel, G.pbp], team_key))
-        S.append(Stage("intro", "Intro (Logos, Teams)", ["introcard.py", gd], [o("Statistik/Intro.mov")],
-                       [Path(t["logo"]) for t in (G.home, G.away) if t.get("logo")],
-                       team_key + [G.date, G.cfg.get("event")]))
         for p in parts:
             S.append(Stage(f"render{p}", f"2D-Video rendern, Teil {p} (GPU, lange)", ["render.py", gd, p],
                            [o(f"Spiel_Teil{p}_2D.mp4")], [w(f"v{p}_path.npz"), G.parts[p]["video"]], [G.parts[p]["start"], G.lens(p, native=True)[:2]]))
@@ -75,6 +65,17 @@ def stages(G, mode="check", edl=None, preview=None):
         S.append(Stage("marks", "Marker einlesen, Körbe zuordnen", ["markimport.py", gd, edl],
                        [w("events_sync.csv"), w("periods.json")], [edl], [time.time()]))      # always
     ev = [w("events_sync.csv"), w("periods.json"), w("parts.json")]
+    if mode == "finish":                           # inserts: statistics per period, whole game, end, intro
+        for k in range(1, G.nper + 1):            # without achtel.json: score of the period only, no players
+            S.append(Stage(f"stat{k}", f"Statistik {k}. {G.pname}", ["statcard.py", gd, k],
+                           [o(f"Statistik/Statistik_{G.pname}_{k}.mov")], [G.achtel, G.pbp, G.kader_file], team_key + ["v3"]))
+        S.append(Stage("stat0", "Statistik ganzes Spiel", ["statcard.py", gd, 0], [o("Statistik/Statistik_Spiel.mov")],
+                       [G.achtel, G.pbp, G.kader_file], team_key + ["v3"]))
+        S.append(Stage("end", f"Endstand ({G.pname}-Übersicht)", ["endcard.py", gd], [o("Statistik/Endstand.mov")],
+                       [G.achtel, G.pbp], team_key + ["v3"]))
+        S.append(Stage("intro", "Intro (Logos, Teams)", ["introcard.py", gd], [o("Statistik/Intro.mov")],
+                       [Path(t["logo"]) for t in (G.home, G.away) if t.get("logo")],
+                       team_key + [G.date, G.cfg.get("event")]))
     if mode == "finish":                           # overlays only for what is in the finished timeline
         S.append(Stage("ovl", f"Scoreboard-Overlays je {G.pname} (nur geänderte)", ["overlay.py", gd], [], ev,
                        team_key + [time.time()]))           # always - unchanged pieces are skipped inside

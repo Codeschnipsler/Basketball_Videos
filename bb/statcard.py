@@ -46,8 +46,8 @@ tot = {}
 for k in pers:
     for p in A["players"].get(k, []):
         q = tot.setdefault(str(p[0]), [str(p[0]), 0, 0])
-        q[1] += msec(p[1]); q[2] += int(p[2])
-players = [[no, f"{m // 60}:{m % 60:02d}", pts] for no, m, pts in tot.values()]
+        q[1] = None if p[1] is None or q[1] is None else q[1] + msec(p[1]); q[2] += int(p[2])
+players = [[no, None if m is None else f"{m // 60}:{m % 60:02d}", pts] for no, m, pts in tot.values()]
 TAG, HEAD = (f"IM GANZEN SPIEL", "STATISTIK") if per == 0 else (f"IN DIESEM {NAME}", f"{per}. {NAME}")
 
 
@@ -107,10 +107,11 @@ def card(row_alpha):
         name = roster.get(no, "").split()[0] if roster.get(no) else ""
         g.text((x0 + 170, y + rh / 2), name, font=f_name, fill=DBLUE, anchor="lm")
         nf = fouls.get(no, 0)
-        vals = [(mins.split(":")[0] if mins.endswith(":00") else mins, "Minuten"),
+        vals = ([] if mins is None else [(mins.split(":")[0] if mins.endswith(":00") else mins, "Minuten")]) + [
                 (str(pts), "Punkt" if pts == 1 else "Punkte"),
                 (str(nf), "Foul" if nf == 1 else "Fouls")]
         for j, (v, u) in enumerate(vals):
+            j += 3 - len(vals)                      # without minutes: points and fouls stay right
             cx = (x0 + 470 + j * 150) if two else (x0 + 760 + j * 230)
             g.text((cx, y + rh * 0.4), v, font=f_val, fill=DBLUE if v != "0" else (150, 165, 185), anchor="mm")
             g.text((cx, y + rh * 0.77), u, font=f_unit, fill=(90, 110, 140), anchor="mm")

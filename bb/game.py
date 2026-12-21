@@ -217,17 +217,47 @@ class Game:
     def read_pbp(self):
         return list(csv.DictReader(open(self.pbp, encoding="utf-8-sig")))
 
+    def scoring(self):
+        """scoring entries of the report: (period, team, player number, points); an entry that changes
+        neither score is a duplicate and left out"""
+        out, ph, pa = [], 0, 0
+        norm = {self.home.short.casefold(): self.home.short, self.away.short.casefold(): self.away.short}
+        for r in self.read_pbp():
+            try: h, a = int(r["score_home"] or ph), int(r["score_away"] or pa)
+            except (ValueError, KeyError): h, a = ph, pa
+            t = norm.get((r.get("team") or "").strip().casefold())
+            if r["event"] in POINTS and t and (h, a) != (ph, pa):
+                m = re.match(r"#?(\d+)", (r.get("player") or "").strip())
+                out.append((str(r["period"]), t, m.group(1) if m else "?", POINTS[r["event"]]))
+            ph, pa = h, a
+        return out
+
     def achtel_data(self):
-        """{'score': {'1': [h, a]}, 'players': {...}}; score computed from pbp if missing"""
+        """{'score': {'1': [h, a]}, 'players': {'1': [[no, 'm:ss' or None, pts], ...]}}; from achtel.json -
+        what is missing comes from the report: score per period, and the own team's points per player
+        (then without minutes)"""
         A = _json(self.achtel) if self.achtel.exists() else {}
-        if "score" not in A and self.pbp.exists():
+        sc = self.scoring() if self.pbp.exists() else []
+        if "score" not in A:
             S = {str(k): [0, 0] for k in range(1, self.nper + 1)}
-            for r in self.read_pbp():
-                pts = POINTS.get(r["event"])
-                if pts and r["period"] in S:
-                    S[r["period"]][0 if r["team"] == self.home.short else 1] += pts
+            for k, t, no, pts in sc:
+                if k in S: S[k][0 if t == self.home.short else 1] += pts
             A["score"] = S
         A.setdefault("players", {})
+        fouls = {}
+        if self.pbp.exists():
+            for r in self.read_pbp():
+                if r["event"] == "FOUL" and (r.get("team") or "").strip().casefold() == self.own.short.casefold():
+                    m = re.match(r"#?(\d+)", (r.get("player") or "").strip())
+                    if m: fouls.setdefault(str(r["period"]), set()).add(m.group(1))
+        for k in range(1, self.nper + 1):
+            k = str(k)
+            if A["players"].get(k): continue
+            pp = {}
+            for kk, t, no, pts in sc:
+                if kk == k and t == self.own.short: pp[no] = pp.get(no, 0) + pts
+            for no in fouls.get(k, ()): pp.setdefault(no, 0)
+            if pp: A["players"][k] = [[no, None, pts] for no, pts in pp.items()]
         return A
 
     def kader(self):
