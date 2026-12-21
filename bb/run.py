@@ -72,7 +72,7 @@ def stages(G, mode="check", edl=None, preview=None):
         S.append(Stage("stat0", "Statistik ganzes Spiel", ["statcard.py", gd, 0], [o("Statistik/Statistik_Spiel.mov")],
                        [G.achtel, G.pbp, G.kader_file], team_key + ["v4"]))
         S.append(Stage("end", f"Endstand ({G.pname}-Übersicht)", ["endcard.py", gd], [o("Statistik/Endstand.mov")],
-                       [G.achtel, G.pbp], team_key + ["v4"]))
+                       [G.achtel, G.pbp], team_key + ["v5"]))
         S.append(Stage("intro", "Intro (Logos, Teams)", ["introcard.py", gd], [o("Statistik/Intro.mov")],
                        [Path(t["logo"]) for t in (G.home, G.away) if t.get("logo")],
                        team_key + [G.date, G.cfg.get("event")]))

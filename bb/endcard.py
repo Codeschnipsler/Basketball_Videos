@@ -12,7 +12,6 @@ G = game.load(argv[0])
 out = out or G.o("Statistik/Endstand.mov")
 W, H, NF = 1920, 1080, 300
 BLUE, DBLUE, WHITE = G.theme["primary"], G.theme["dark"], (255, 255, 255)
-GREY = (150, 165, 185)
 NP = G.nper
 HN, AN = G.home.name, G.away.name
 
@@ -80,7 +79,10 @@ def card(col_alpha, tot_alpha, sum_alpha):
         Lb = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         ImageDraw.Draw(Lb).rounded_rectangle((X0, y, X0 + LABW - 10, y + RH), 16, fill=(255, 255, 255, 30))
         im.alpha_composite(Lb); d = ImageDraw.Draw(im)
-        d.text((X0 + 24, y + RH / 2), name, font=f_team, fill=WHITE, anchor="lm")
+        fn, sz = f_team, f_team.size                      # long club names: smaller, so they stay in the box
+        while d.textlength(name, font=fn) > LABW - 58 and sz > 24:
+            sz -= 2; fn = font(sz)
+        d.text((X0 + 24, y + RH / 2), name, font=fn, fill=WHITE, anchor="lm")
     for k in range(NP):
         a = col_alpha(k)
         if a <= 0: continue
@@ -95,7 +97,7 @@ def card(col_alpha, tot_alpha, sum_alpha):
             if v > o:
                 g.rounded_rectangle(box, 16, fill=BLUE + (255,)); fc = WHITE
             else:
-                g.rounded_rectangle(box, 16, fill=(255, 255, 255, 235)); fc = DBLUE if v == o else GREY
+                g.rounded_rectangle(box, 16, fill=WHITE + (255,)); fc = DBLUE
             g.text((cx, y + RH / 2), str(v), font=f_cell, fill=fc, anchor="mm")
         fade(im, L, a)
     if tot_alpha > 0:
@@ -105,9 +107,9 @@ def card(col_alpha, tot_alpha, sum_alpha):
         for r, v in enumerate((TH, TA)):
             y = Y0 + r * (RH + 14)
             win = v == max(TH, TA) and TH != TA
-            g.rounded_rectangle((tx, y, tx + TOTW, y + RH), 16, fill=(WHITE if win else DBLUE) + (255,),
-                                outline=WHITE, width=4)
-            g.text((tx + TOTW / 2, y + RH / 2), str(v), font=f_tot, fill=BLUE if win else WHITE, anchor="mm")
+            g.rounded_rectangle((tx, y, tx + TOTW, y + RH), 16, fill=(BLUE if win else WHITE) + (255,),
+                                outline=WHITE, width=4)          # like the cells: winner blue, else white
+            g.text((tx + TOTW / 2, y + RH / 2), str(v), font=f_tot, fill=WHITE if win else DBLUE, anchor="mm")
         fade(im, L, tot_alpha)
     if sum_alpha > 0:
         L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g = ImageDraw.Draw(L)
