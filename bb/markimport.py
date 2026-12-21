@@ -16,6 +16,7 @@ import game, edlmarks
 
 G = game.load(sys.argv[1]); edl = sys.argv[2]
 C = edlmarks.colours(G)
+if G.shorts_note: print(G.shorts_note)
 L = G.plen
 HOME, AWAY = G.home.short, G.away.short
 NOTES = G.overrides_data().get("notes", {})     # "home:away" (as in the report) -> text instead of the scorer

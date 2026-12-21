@@ -23,7 +23,9 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
 1. **Neues Spiel…** – Ordner anlegen (z. B. neben den Videos). Dort landen `game.json`, Spielbericht,
    Screenshots, Korrekturen; Arbeits- und Ausgabeordner sind einstellbar.
 2. **Spiel** – Titel, Halle, Spielabschnitte (U12: 8 × 5 min Achtel), eigenes Team.
-3. **Teams** – Verein auswählen oder neu eintragen (Name, Kürzel wie im Spielbericht, Farbe, Logo)
+3. **Teams** – Verein auswählen oder neu eintragen (Name, Kürzel, Farbe, Logo). Das Kürzel im Spiel kommt
+   aus dem Spielbericht (Heim = die Mannschaft, deren Körbe die Heim-Spalte erhöhen); das Log zeigt
+   „Kürzel aus dem Spielbericht: …“, wenn es vom Reiter abweicht.
    und „Als Verein speichern“ → beim nächsten Spiel nur noch auswählen.
 4. **Videos** – die `.insv`-Dateien in Reihenfolge; *Start* = Sekunde, ab der die Kamera fest steht.
    (*Abschnitte* werden nicht mehr gebraucht – die Achtel kommen aus den Markern.)

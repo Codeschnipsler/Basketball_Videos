@@ -107,6 +107,8 @@ class Game:
         self.gpu = bool(c.get("gpu", True))
         self.font = c.get("font") or next((f for f in FONT_CANDIDATES if os.path.exists(f)), FONT_CANDIDATES[0])
         self.yolo = c.get("yolo_model") or str(REPO / "bb" / "yolov8m.pt")
+        self.tab_shorts = (self.home.get("short"), self.away.get("short"))   # as entered in the Teams tab
+        self.shorts_note = self._shorts_from_report()
 
     # ---- helpers --------------------------------------------------------
     def path(self, p):
@@ -172,6 +174,44 @@ class Game:
         d = _json(f) if f.exists() else {}
         d[str(part)] = {"frames": int(n), "len2d": round(n / FR, 3)}
         json.dump(d, open(f, "w"), indent=1)
+
+    def _shorts_from_report(self):
+        """the team codes (Kürzel) come from the game report: its two team labels replace the ones from
+        the Teams tab; home = the label whose baskets raise score_home. Returns a note or None."""
+        if not self.pbp.exists():
+            return None
+        try:
+            rows = self.read_pbp()
+        except Exception:
+            return None
+        labels = []
+        for r in rows:
+            t = (r.get("team") or "").strip()
+            if t and t not in labels: labels.append(t)
+        cur = [self.home.short, self.away.short] if "short" in self.home and "short" in self.away else []
+        if len(labels) != 2 or set(labels) == set(cur):
+            return None
+        vote, ph, pa = {t: 0 for t in labels}, 0, 0
+        for r in rows:
+            try: h, a = int(r["score_home"] or ph), int(r["score_away"] or pa)
+            except ValueError: continue
+            t = (r.get("team") or "").strip()
+            if t in vote and (h, a) != (ph, pa):
+                vote[t] += (h > ph) - (a > pa)
+            ph, pa = h, a
+        low = {x.casefold(): i for i, x in enumerate(cur)}
+        m = [t for t in labels if t.casefold() in low]
+        if m:                                    # one label matches the Teams tab: that one fixes the sides
+            hl = m[0] if low[m[0].casefold()] == 0 else next(t for t in labels if t != m[0])
+        elif vote[labels[0]] != vote[labels[1]]:
+            hl = max(labels, key=lambda t: vote[t])
+        else:
+            return None
+        al = next(t for t in labels if t != hl)
+        old = cur
+        if set(labels) == {x for x in cur}: return None
+        self.home["short"], self.away["short"] = hl, al
+        return f"Kürzel aus dem Spielbericht: Heim {hl}, Gast {al}" + (f" (Reiter 'Teams': {old[0]}, {old[1]})" if old else "")
 
     # play-by-play / per-period data
     def read_pbp(self):
