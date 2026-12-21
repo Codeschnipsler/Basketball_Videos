@@ -154,9 +154,11 @@ Ablehnung) und schreibt `pbp.csv`, `achtel.json` und `kader.json`. Dazu `dbb_che
 Punkteverlaufs gegen die Achtel-Ergebnisse und die Spielerpunkte, der abgeleitete Kader und die Stellen,
 bei denen Claude unsicher war. **Diese Datei vor der Kontrolle lesen.**
 
-- Zugang einmalig auf dem Rechner einrichten:
-  `ant auth login` (Anmeldung im Browser, Claude-Console-Konto) – oder die Umgebungsvariable
-  `ANTHROPIC_API_KEY` setzen.
+- Zugang einmalig auf dem Rechner einrichten. Unter Windows am einfachsten mit einem API-Schlüssel:
+  auf console.anthropic.com unter „API Keys" einen Schlüssel anlegen (das Konto braucht Guthaben)
+  und in PowerShell `setx ANTHROPIC_API_KEY "sk-ant-…"` ausführen. Danach ein **neues** Fenster
+  öffnen bzw. `Basketball.bat` neu starten. (`pip install anthropic` bringt den Befehl `ant` nicht
+  mit; `ant auth login` geht nur, wenn die `ant`-CLI separat installiert ist.)
 - Eine selbst eingetragene CSV hat Vorrang: dann wird nichts ausgelesen.
 - Eine ausgelesene CSV, die von Hand korrigiert wurde, wird nie überschrieben. Neue Screenshots
   lösen nur ein erneutes Auslesen aus, solange die CSV unverändert ist; vorher wird
