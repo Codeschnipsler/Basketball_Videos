@@ -110,17 +110,36 @@ for x in ends:
 
 # ---- baskets ---------------------------------------------------------------
 rows = G.read_pbp()
-scoring, ph, pa = [], 0, 0              # points = change of the team's score in the report (duplicates count 0)
+norm = {HOME.casefold(): HOME, AWAY.casefold(): AWAY}
+other_teams = sorted({r["team"] for r in rows if r["event"] in game.POINTS and r["team"].strip().casefold() not in norm})
+known = {r["team"].strip().casefold() for r in rows if r["event"] in game.POINTS}
+lonely = [t for t in (HOME, AWAY) if t.casefold() not in known]
+if len(other_teams) == 1 and len(lonely) == 1:             # e.g. "CB" in the report, "CRO" in the Teams tab
+    print(f"  WARNUNG: Team '{other_teams[0]}' im Spielbericht gibt es im Reiter 'Teams' nicht - als {lonely[0]} "
+          f"({'Heim' if lonely[0] == HOME else 'Gast'}) gezählt. Kürzel im Reiter 'Teams' angleichen.")
+    norm[other_teams[0].strip().casefold()] = lonely[0]; other_teams = []
+if other_teams:
+    sys.exit(f"Team im Spielbericht unbekannt: {other_teams} - erwartet '{HOME}' (Heim) und '{AWAY}' (Gast), "
+             f"wie die Kürzel im Reiter 'Teams'. Kürzel anpassen oder Spielbericht neu auslesen.")
+scoring, ph, pa, swapped = [], 0, 0, 0   # points from the event; an entry that changes no score = duplicate
 for r in rows:
+    r["team"] = norm.get(r["team"].strip().casefold(), r["team"])
     h, a = int(r["score_home"] or ph), int(r["score_away"] or pa)
     if r["event"] in game.POINTS:
-        r["pts"] = h - ph if r["team"] == HOME else a - pa
-        if r["pts"] > 0:
+        r["pts"] = game.POINTS[r["event"]]
+        if (h, a) != (ph, pa):
             scoring.append(r)
+            if (h == ph) != (r["team"] == AWAY): swapped += 1      # the other team's score went up
         else:
             print(f"  Hinweis: {r['period']}. {G.pname} {r['clock_remaining']} {r['team']} {r['event']} {r['player']} "
                   f"ändert den Spielstand nicht ({h}:{a}) - doppelter Eintrag? Kein Marker nötig.")
     ph, pa = h, a
+if swapped > len(scoring) / 2:
+    print(f"  WARNUNG: im Spielbericht steigt bei {swapped} von {len(scoring)} Körben der Stand der anderen "
+          f"Mannschaft - Heim/Gast vertauscht? (Reiter 'Teams': Heim = {G.home.name}). Gezählt wird nach Team-Spalte.")
+for t in (HOME, AWAY):
+    n = sum(1 for r in scoring if r["team"] == t)
+    print(f"  Spielbericht: {n} Punkte-Einträge {t} ({sum(r['pts'] for r in scoring if r['team'] == t)} Punkte)")
 extra, out, swaps = [], [], []
 for team, ck in ((HOME, "home"), (AWAY, "away")):
     for m in [m for m in marks if m["col"] == C[ck]]:
@@ -129,7 +148,9 @@ for team, ck in ((HOME, "home"), (AWAY, "away")):
             d = max(a - m["g"], m["g"] - b, 0)
             if best is None or d < best[0]: best = (d, kk)
         if best is None or best[0] > 60:
-            extra.append(dict(m, why="außerhalb der Achtel")); continue
+            extra.append(dict(m, why="außerhalb der Achtel"))
+            warn.append(f"Korb-Marker {team} {where(m['part'], m['t'])} liegt in keinem {G.pname} - fehlt ein "
+                        f"grüner/roter Marker? (Marker wird ignoriert)"); continue
         if best[0] > 5:
             warn.append(f"Korb-Marker {team} {where(m['part'], m['t'])} liegt {best[0]:.0f} s außerhalb des "
                         f"{best[1]}. {G.pname}s - zugeordnet")
@@ -179,8 +200,8 @@ for kk in range(1, G.nper + 1):
         else: sa += r["pts"]
         if id(r) in pos:
             pos[id(r)]["score_home"], pos[id(r)]["score_away"] = sh, sa
-last = scoring[-1] if scoring else None
-if last and (sh, sa) != (int(last["score_home"]), int(last["score_away"])):
+last = rows[-1] if rows else None
+if last and swapped <= len(scoring) / 2 and (sh, sa) != (int(last["score_home"] or 0), int(last["score_away"] or 0)):
     warn.append(f"Endstand aus den Punkte-Einträgen {sh}:{sa}, im Spielbericht {last['score_home']}:{last['score_away']}")
 out.sort(key=lambda o: o["g"])
 for o in out: o.pop("_r"); o.pop("g")
