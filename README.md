@@ -25,10 +25,8 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
 2. **Spiel** – Titel, Halle, Spielabschnitte (U12: 8 × 5 min Achtel), eigenes Team.
 3. **Teams** – Verein auswählen oder neu eintragen (Name, Kürzel wie im Spielbericht, Farbe, Logo)
    und „Als Verein speichern“ → beim nächsten Spiel nur noch auswählen.
-4. **Videos** – die `.insv`-Dateien in Reihenfolge; *Start* = Sekunde, ab der die Kamera fest steht;
-   *Abschnitte* = welche Achtel im Video liegen (z. B. 1-4 / 5-8).
-   Nicht aufgenommene Achtel einfach weglassen: Sie bekommen keine Marker, Spielstand und Statistik
-   rechnen trotzdem mit dem vollständigen Spielbericht.
+4. **Videos** – die `.insv`-Dateien in Reihenfolge; *Start* = Sekunde, ab der die Kamera fest steht.
+   (*Abschnitte* werden nicht mehr gebraucht – die Achtel kommen aus den Markern.)
 5. **Spieldaten** – Screenshots aus der DBB-App **oder** eine fertige Spielbericht-CSV
    (+ optional `achtel.json`), Korrekturen. Der Kader wird nicht eingegeben, sondern aus dem
    Spielbericht erzeugt (siehe unten).
@@ -42,20 +40,36 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    Bei 5,7K legt die Kamera **jede Linse als eigene Datei** ab (`VID_…_00_….insv` / `VID_…_10_….insv`,
    gleiche Uhrzeit): dann im Reiter „Videos“ für alle Teile die Dateien der Linse zum Spielfeld eintragen,
    die Linsenwahl im Editor wirkt dort nicht.
-7. **① Bis zur Kontrolle ausführen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange).
+7. **① 2D-Videos erzeugen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange), dazu die
+   Statistik-Einblendungen und `<Titel> Marker setzen.fcpxml` (nur die 2D-Videos).
    Abbrechen und erneut starten ist jederzeit möglich – fertige Schritte werden übersprungen.
-8. **Kontrolle der Achtel in Resolve:** `<Titel> Timeline.fcpxml` importieren (Start-Timecode
-   `00:00:00:00`), `<Titel> Marker.edl` als Timeline-Marker importieren (Mediathek: Rechtsklick auf die
-   Timeline → Timelines → Importieren → Timeline-Marker aus EDL). Sie enthält nur die Achtel-Grenzen
-   (grün „k. Achtel Beginn“, rot „k. Achtel Ende“, auch geschätzte) → auf die richtige Stelle schieben,
-   fehlende als Marker mit genau diesem Namen anlegen. Dann Timeline-Marker als EDL exportieren.
-9. **② Achtel übernehmen…** → diese EDL wählen: die Grenzen werden festgelegt (`overrides.json`), die
-   Körbe mit Anzeigetafel und Spielbericht in die Achtel verteilt, neue Timeline und Marker-EDL mit allen
-   Markern.
-10. **Kontrolle der Körbe in Resolve:** Timeline neu importieren, Marker-EDL importieren, Körbe prüfen –
-   besonders gelbe Marker (nur geschätzt) – und verschieben. Timeline-Marker als EDL exportieren.
-11. **③ Nach Kontrolle fertigstellen…** → EDL wählen: Scoreboard-Overlays, Timeline und Marker werden
-   neu erzeugt.
+8. **Marker setzen in Resolve:** `<Titel> Marker setzen.fcpxml` importieren (Start-Timecode
+   `00:00:00:00`) und Marker setzen – die **Farbe** zählt, der Name ist egal:
+
+   | Farbe | Bedeutung |
+   |---|---|
+   | grün | Beginn eines Achtels |
+   | rot | Ende eines Achtels |
+   | gelb | Korb Heim-Team |
+   | blau | Korb Gast-Team |
+
+   Jeder Punkte-Eintrag im Spielbericht bekommt einen Marker, also auch **jeder getroffene Freiwurf**.
+   Der k-te grüne Marker ist das k-te Achtel; fehlen vorne Achtel, den grünen Marker mit der Nummer
+   beginnen lassen („3“). Nicht aufgenommene Achtel einfach weglassen – Spielstand und Statistik zählen
+   sie trotzdem mit. Andere Farben werden ignoriert (Farben änderbar: `"marker_colors": {"home": "Yellow",
+   "away": "Blue", "start": "Green", "end": "Red"}` in `game.json`).
+   Dann Mediathek: Rechtsklick auf die Timeline → Timelines → Exportieren → Timeline-Marker als EDL.
+9. **② Marker übernehmen…** → diese EDL wählen. Die Körbe des Spielberichts werden je Achtel und Team
+   der Reihe nach auf die Marker gelegt; der Spielstand wird in der Reihenfolge der Marker berechnet
+   (vertauschte Einträge am Anschreibetisch werden so korrigiert). Im Log: Körbe je Achtel, Warnungen
+   bei abweichender Anzahl. Fehlt ein Marker, wird der Korb anhand der Spieluhr dazwischen geschätzt
+   (Name beginnt mit **PRÜFEN**); übrige Marker werden **rosa**. Einträge, die den Spielstand nicht ändern
+   (doppelt erfasst), brauchen keinen Marker. Danach entstehen Scoreboard-Overlays,
+   `<Titel> Timeline.fcpxml` (Videos + Overlays + Statistik) und `<Titel> Marker.edl` in denselben Farben.
+10. **Endkontrolle und Schnitt in Resolve:** neue Timeline importieren, Marker-EDL als Timeline-Marker
+   dazu (Rechtsklick → Timelines → Importieren → Timeline-Marker aus EDL). Stimmt etwas nicht: Marker
+   verschieben/umfärben, **vor dem Schneiden** als EDL exportieren und ② erneut – nur geänderte Overlays
+   werden neu gerendert. Danach Pausen herausschneiden und exportieren.
 
 **Probeclip…** rendert einen kurzen Ausschnitt mit den aktuellen Kamera-Einstellungen
 (`work/preview_<Teil>.mp4`), z. B. um den Zoom an einem Fast Break zu prüfen.
@@ -63,8 +77,8 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
 ## Ohne Oberfläche
 
 ```
-python bb/run.py games/<spiel>                    # bis zur Kontrolle
-python bb/run.py games/<spiel> --finish korr.edl  # nach der Kontrolle
+python bb/run.py games/<spiel>                    # 2D-Videos + Timeline zum Marker-Setzen
+python bb/run.py games/<spiel> --finish marker.edl  # farbige Marker übernehmen, Overlays, Timeline
 python bb/run.py games/<spiel> --preview 1 600 60 # Probeclip Teil 1 ab 600 s, 60 s lang
 python bb/run.py games/<spiel> --list             # Schritte anzeigen; --redo cam1,render1 / --force
 ```
@@ -138,7 +152,8 @@ bei denen Claude unsicher war. **Diese Datei vor der Kontrolle lesen.**
   (`python tools/zoomsim.py`) ist der Läufer damit in 98 % statt 30 % der Bilder zu sehen – am echten
   Video mit **Probeclip** prüfen. Werte des ersten Spiels: `"camera": {"margin_deg": 12, "span_factor": 1.1,
   "persist_deg": 0, "lead_s": 0, "zoom_in_s": null}`.
-- **Scoreboard-Verzug:** Punkte erscheinen ~3–4 s nach dem Korb (Median 3,4 s) → `LAG = 3.0` in `sync.py`.
-- **Prüfung:** Mit korrekten Achtelgrenzen lagen 23 von 33 scoreboard-zugeordneten Körben
-  innerhalb 5 s; die rein geschätzten („model“, gelb) lagen bis 55 s daneben → gelbe Marker mitprüfen.
+- **Automatische Korb-Zuordnung** (`sync.py`, Anzeigetafel + Pausen aus der Spielerzahl) war zu
+  ungenau: geschätzte Körbe lagen bis 55 s daneben, in kleinen Hallen fehlten die Pausen. Seit 12/2026
+  werden Achtel und Körbe in Resolve als farbige Marker gesetzt (`markimport.py`); `sync.py`,
+  `sbextract.py`, `sbanalyze.py` laufen nicht mehr mit.
 - **Ton** taugt nicht zur Korberkennung (getestet, AUC ≈ 0,5).

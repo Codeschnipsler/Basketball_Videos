@@ -1,7 +1,7 @@
 """Pass 3: render the 2D broadcast-style video along the camera path (GPU).
 Usage: python render.py GAME PART [--start S] [--dur S] [--out FILE]
 Default: from the part's "start" to the end -> output/Spiel_Teil<PART>_2D.mp4, and the
-number of frames is stored in work/parts.json (used by overlay/mkedl/fcpxml/edlimport).
+number of frames is stored in work/parts.json (used by overlay/mkedl/fcpxml/markimport).
 With --dur (preview clip) parts.json is not touched."""
 import subprocess, sys, threading, queue, math
 import numpy as np

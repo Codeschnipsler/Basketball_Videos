@@ -66,13 +66,16 @@ def state(ts):
     per = None
     for k, p in sorted(P.items()):
         if p["video"] == vno and ts >= p["start"] - 20: per = k
-    if per is None:
-        per = min(k for k, p in P.items() if p["video"] == vno)
+    if per is None:                               # before the first period of this part
+        here = [k for k, p in P.items() if p["video"] == vno] or [k for k, p in P.items() if p["video"] < vno] or list(P)
+        per = min(here) if any(P[k]["video"] == vno for k in here) else max(here)
     p = P[per]
-    sh = sa = 0
+    sh, sa = p.get("score_start", [0, 0]) if ts >= p["start"] - 20 else (0, 0)
     for r in ev:
         rv = int(r["video"])
         if rv < vno or (rv == vno and r["t"] <= ts):
+            if "score_start" in p and ts >= p["start"] - 20 and r["period"] < per:
+                continue                          # score at the period start includes periods not recorded
             sh, sa = int(r["score_home"]), int(r["score_away"])
     if ts < p["start"]:
         clock = game.clock_str(L)

@@ -1,6 +1,7 @@
 """Build an FCPXML timeline for DaVinci Resolve: V1 = all parts, V2 = scoreboard overlays,
-V3 = stats inserts; markers at period start/end and at every basket.
-Usage: python fcpxml.py GAME [--events CSV] [--periods JSON] [--out FCPXML] [--periods-only]
+V3 = stats inserts (at each period end). The markers come separately as EDL (mkedl.py) - with colours.
+Usage: python fcpxml.py GAME [--events CSV] [--periods JSON] [--out FCPXML] [--videos-only]
+  --videos-only: only the 2D videos (for setting the markers)
 Media are referenced in the output folder: Spiel_Teil<p>_2D.mp4, Scoreboard_Teil<p>.mov,
 Statistik/Statistik_<Name>_<k>.mov, Statistik/Endstand.mov"""
 import sys, csv, json
@@ -10,7 +11,7 @@ import game
 
 argv = sys.argv[1:]
 evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out")
-ponly = "--periods-only" in argv          # first check: only the period boundaries (also estimated ones)
+vonly = "--videos-only" in argv
 G = game.load(argv[0])
 evf = evf or G.w("events_sync.csv"); perf = perf or G.w("periods.json")
 out = out or G.o(f"{G.title} Timeline.fcpxml")
@@ -27,7 +28,7 @@ def t(frames):
 
 def have(name):
     """only media that exist go into the timeline (overlays come after the check, stats need achtel.json)"""
-    return (G.output / name).exists()
+    return (G.output / name).exists() and (not vonly or name.startswith("Spiel_"))
 
 
 def statname(k):
@@ -38,9 +39,10 @@ def url(name):
     return "file:///" + quote((D + name).lstrip("/"), safe="/:")
 
 
-ev = list(csv.DictReader(open(evf, encoding="utf-8-sig"), delimiter=";"))
-P = {int(k): v for k, v in json.load(open(perf)).items()}
-sh, sa = (ev[-1]["score_home"], ev[-1]["score_away"]) if ev else (0, 0)
+ev = [] if vonly else list(csv.DictReader(open(evf, encoding="utf-8-sig"), delimiter=";"))
+P = {} if vonly else {int(k): v for k, v in json.load(open(perf)).items()}
+sc = [r for r in G.read_pbp() if r["event"] in game.POINTS] if G.pbp.exists() else []
+sh, sa = (sc[-1]["score_home"], sc[-1]["score_away"]) if sc else (0, 0)       # final score from the report
 
 x = ['<?xml version="1.0" encoding="UTF-8"?>', "<!DOCTYPE fcpxml>", '<fcpxml version="1.10">', "<resources>",
      '<format id="r0" name="FFVideoFormat1080p2997" frameDuration="1001/30000s" width="1920" height="1080"/>']
@@ -60,7 +62,7 @@ x.append("</resources>")
 tail = [k for k, p in P.items() if p["video"] == LAST and (p.get("end_estimated") or round((p["end"] - OFFS[LAST]) * FR) + SN > N[LAST])]
 after = [k for k in sorted(tail) + [0] if have(statname(k))]
 total = sum(N.values()) + SN * len(after)
-x += ['<library>', f'<event name={quoteattr(G.own.name)}>', f'<project name={quoteattr(f"{G.title} {sh}:{sa}")}>',
+x += ['<library>', f'<event name={quoteattr(G.own.name)}>', f'<project name={quoteattr(f"{G.title} Marker setzen" if vonly else f"{G.title} {sh}:{sa}")}>',
       f'<sequence format="r0" duration="{t(total)}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">',
       "<spine>"]
 offset = 0
@@ -73,21 +75,6 @@ for part in G.parts:
         f0 = round((p["end"] - OFFS[part]) * FR)
         if k in tail or not have(statname(k)): continue   # video ends before the period does -> after the video
         x.append(f'<asset-clip ref="s{k}" lane="2" offset="{t(f0)}" start="0s" duration="{t(SN)}" name="Statistik {k}. {G.pname}" format="r0"/>')
-    marks = []
-    for k, p in sorted(P.items()):
-        if p["video"] != part: continue
-        s2, e2 = p["start"] - OFFS[part], p["end"] - OFFS[part]
-        if s2 > 0: marks.append((s2, f"{k}. {G.pname} Beginn"))
-        if 0 < e2 < N[part] / FR and (ponly or not p.get("end_estimated")):
-            marks.append((e2, f"{k}. {G.pname} Ende" + (" (geschätzt)" if p.get("end_estimated") else " - Pause")))
-    for r in ([] if ponly else ev):
-        if int(r["video"]) != part: continue
-        tt = float(r["t_2d"])
-        if 0 < tt < N[part] / FR:
-            marks.append((tt, f"{r['team']} {r['event']} {r['score_home']}:{r['score_away']} {r['player']} "
-                              f"(A{r['period']} {r['clock']}, {r['source']})"))
-    for tt, txt in sorted(marks):
-        x.append(f'<marker start="{t(round(tt * FR))}" duration="1001/30000s" value={quoteattr(txt)}/>')
     x.append("</asset-clip>")
     offset += N[part]
 for k in after:                             # after the last frame: stats of the last period(s), then the end card

@@ -571,22 +571,20 @@ class App:
         ttk.Button(sb, text="Hinzufügen…", command=self.add_shots).pack(fill="x")
         ttk.Button(sb, text="Ordner öffnen", command=lambda: self.gdir and open_path(self.shot_dir())).pack(fill="x", pady=4)
         ttk.Button(sb, text="Jetzt auslesen", command=self.read_shots).pack(fill="x")
-        of = ttk.LabelFrame(f, text="Korrekturen (overrides.json) – Achtelgrenzen, feste Korbzeiten, Hinweise", padding=8)
+        of = ttk.LabelFrame(f, text="Hinweise zu Körben (overrides.json)", padding=8)
         of.grid(row=5, column=0, columnspan=3, sticky="nsew")
         f.rowconfigure(5, weight=1); f.columnconfigure(2, weight=1)
         self.ov = tk.Text(of, height=10, font=("Consolas", 10)); self.ov.pack(fill="both", expand=True)
-        ttk.Label(of, foreground="#666", text='Beispiel: {"periods": {"2": {"start": 462}}, "pins": {"2|04:23|MTG": 515.0}, '
-                  '"notes": {"26:45": "fälschlicherweise gezählt"}}  – Zeiten in Sekunden des Quellvideos').pack(anchor="w")
+        ttk.Label(of, foreground="#666", text='Beispiel: {"notes": {"26:45": "fälschlicherweise gezählt"}}  – Spielstand laut Spielbericht -> '
+                  'Text statt des Spielernamens').pack(anchor="w")
 
     def tab_run(self, nb):
         f = ttk.Frame(nb, padding=12); nb.add(f, text="Ausführen"); self.run_tab = f
         bf = ttk.Frame(f); bf.pack(fill="x")
-        self.b_check = ttk.Button(bf, text="① Bis zur Kontrolle ausführen", command=self.run_check)
+        self.b_check = ttk.Button(bf, text="① 2D-Videos erzeugen", command=self.run_check)
         self.b_check.pack(side="left")
-        self.b_per = ttk.Button(bf, text="② Achtel übernehmen…", command=self.run_periods)
-        self.b_per.pack(side="left", padx=6)
-        self.b_finish = ttk.Button(bf, text="③ Nach Kontrolle fertigstellen…", command=self.run_finish)
-        self.b_finish.pack(side="left")
+        self.b_finish = ttk.Button(bf, text="② Marker übernehmen…", command=self.run_finish)
+        self.b_finish.pack(side="left", padx=6)
         self.b_prev = ttk.Button(bf, text="Probeclip…", command=self.run_preview); self.b_prev.pack(side="left")
         self.b_stop = ttk.Button(bf, text="■ Abbrechen", command=self.stop, state="disabled"); self.b_stop.pack(side="left", padx=6)
         ttk.Checkbutton(bf, text="Alles neu berechnen", variable=self.force).pack(side="left", padx=12)
@@ -845,7 +843,6 @@ class App:
         try:
             args = [str(self.gdir), "--list"]
             if mode == "finish": args += ["--finish", "x.edl"]
-            if mode == "periods": args += ["--periods", "x.edl"]
             r = subprocess.run([PY, str(BB / "run.py"), *args], capture_output=True, text=True, encoding="utf-8",
                                errors="replace", cwd=BB, env=dict(os.environ, PYTHONIOENCODING="utf-8"), **NOWIN)
             for line in r.stdout.splitlines():
@@ -872,7 +869,7 @@ class App:
                                      encoding="utf-8", errors="replace", env=env, **kw)
         self.cur = None; self.t0 = time.time(); self.t_stage = time.time()
         threading.Thread(target=self.reader, args=(self.proc,), daemon=True).start()
-        for b in (self.b_check, self.b_per, self.b_finish, self.b_prev): b.configure(state="disabled")
+        for b in (self.b_check, self.b_finish, self.b_prev): b.configure(state="disabled")
         self.b_stop.configure(state="normal")
         self.status.set("Läuft …")
 
@@ -921,10 +918,10 @@ class App:
         self.proc = None
         cb, self.after_run = getattr(self, "after_run", None), None
         if cb:
-            for b in (self.b_check, self.b_per, self.b_finish, self.b_prev): b.configure(state="normal")
+            for b in (self.b_check, self.b_finish, self.b_prev): b.configure(state="normal")
             self.b_stop.configure(state="disabled")
             cb(rc); return
-        for b in (self.b_check, self.b_per, self.b_finish, self.b_prev): b.configure(state="normal")
+        for b in (self.b_check, self.b_finish, self.b_prev): b.configure(state="normal")
         self.b_stop.configure(state="disabled")
         if rc == 0 and "BEREIT ZUR KONTROLLE" in self.status.get():
             messagebox.showinfo("Bereit zur Kontrolle", self.status.get().split(". ", 1)[-1])
@@ -948,15 +945,9 @@ class App:
     def run_check(self):
         self.start([], "check")
 
-    def run_periods(self):
-        if not self.gdir: return
-        f = filedialog.askopenfilename(parent=self.root, title="Marker-EDL mit den korrigierten Achtelgrenzen (aus Resolve)",
-                                       initialdir=str(self.cur_output()), filetypes=[("EDL", "*.edl"), ("Alle", "*.*")])
-        if f: self.start(["--periods", f], "periods")
-
     def run_finish(self):
         if not self.gdir: return
-        f = filedialog.askopenfilename(parent=self.root, title="Marker-EDL mit den korrigierten Körben (aus Resolve)",
+        f = filedialog.askopenfilename(parent=self.root, title="Marker-EDL aus Resolve (grün/rot = Achtel, gelb/blau = Körbe Heim/Gast)",
                                        initialdir=str(self.cur_output()), filetypes=[("EDL", "*.edl"), ("Alle", "*.*")])
         if f: self.start(["--finish", f], "finish")
 
