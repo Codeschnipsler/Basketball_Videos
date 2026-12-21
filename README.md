@@ -52,7 +52,9 @@ installieren (`python-vlc` steuert es; ohne VLC läuft der Player stumm). Start:
    Entf = markierten weg, [ ] = markierten um 0,5 s verschieben. Rechts der Spielbericht je Achtel:
    jeder Eintrag zeigt seinen Marker (k-ter Korb-Marker eines Teams im Achtel = k-ter Eintrag), oben
    der nächste erwartete Korb je Team, unten der Stand laut Markern. Achtel-Kopf grün = Anzahl passt,
-   rot = Marker fehlen/zu viele. Klick auf einen Eintrag/Marker springt hin. Gespeichert wird laufend
+   rot = Marker fehlen/zu viele. Klick auf einen Eintrag/Marker springt hin. **Doppelklick** auf einen
+   Korb-Marker oder Eintrag: Schützen korrigieren (geht in `pbp.csv` – gilt für Overlay, Statistik
+   und ②; das Original bleibt als `pbp_vor_Korrektur.csv`). Gespeichert wird laufend
    (`work/marks_tool.json`); „Marker aus EDL laden…“ übernimmt in Resolve gesetzte Marker.
    **„Übernehmen → ②“** schreibt `<Titel> Marker (Tool).edl` und startet ②.
 
