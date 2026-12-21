@@ -24,6 +24,15 @@ def t(frames):
     return f"{int(frames) * 1001}/30000s"
 
 
+def have(name):
+    """only media that exist go into the timeline (overlays come after the check, stats need achtel.json)"""
+    return (G.output / name).exists()
+
+
+def statname(k):
+    return "Statistik/Endstand.mov" if k == 0 else f"Statistik/Statistik_{G.pname}_{k}.mov"
+
+
 def url(name):
     return "file:///" + quote((D + name).lstrip("/"), safe="/:")
 
@@ -36,18 +45,20 @@ x = ['<?xml version="1.0" encoding="UTF-8"?>', "<!DOCTYPE fcpxml>", '<fcpxml ver
      '<format id="r0" name="FFVideoFormat1080p2997" frameDuration="1001/30000s" width="1920" height="1080"/>']
 for part in G.parts:
     for rid, name, aud in ((f"v{part}", f"Spiel_Teil{part}_2D.mp4", True), (f"o{part}", f"Scoreboard_Teil{part}.mov", False)):
+        if not aud and not have(name): continue
         a = ' hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"' if aud else ' hasAudio="0"'
         x.append(f'<asset id="{rid}" name={quoteattr(name.rsplit(".", 1)[0])} start="0s" duration="{t(N[part])}" '
                  f'hasVideo="1" format="r0"{a}><media-rep kind="original-media" src={quoteattr(url(name))}/></asset>')
 SN = 300                                   # stats insert: 10 s
-for k in range(1, G.nper + 1):
+for k in [k for k in list(range(1, G.nper + 1)) if have(statname(k))]:
     x.append(f'<asset id="s{k}" name="Statistik_{G.pname}_{k}" start="0s" duration="{t(SN)}" hasVideo="1" format="r0" hasAudio="0">'
              f'<media-rep kind="original-media" src={quoteattr(url(f"Statistik/Statistik_{G.pname}_{k}.mov"))}/></asset>')
-x.append(f'<asset id="s0" name="Endstand" start="0s" duration="{t(SN)}" hasVideo="1" format="r0" hasAudio="0">'
+if have(statname(0)): x.append(f'<asset id="s0" name="Endstand" start="0s" duration="{t(SN)}" hasVideo="1" format="r0" hasAudio="0">'
          f'<media-rep kind="original-media" src={quoteattr(url("Statistik/Endstand.mov"))}/></asset>')
 x.append("</resources>")
 tail = [k for k, p in P.items() if p["video"] == LAST and (p.get("end_estimated") or round((p["end"] - OFFS[LAST]) * FR) + SN > N[LAST])]
-total = sum(N.values()) + SN * (len(tail) + 1)
+after = [k for k in sorted(tail) + [0] if have(statname(k))]
+total = sum(N.values()) + SN * len(after)
 x += ['<library>', f'<event name={quoteattr(G.own.name)}>', f'<project name={quoteattr(f"{G.title} {sh}:{sa}")}>',
       f'<sequence format="r0" duration="{t(total)}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">',
       "<spine>"]
@@ -55,11 +66,11 @@ offset = 0
 for part in G.parts:
     x.append(f'<asset-clip ref="v{part}" offset="{t(offset)}" start="0s" duration="{t(N[part])}" '
              f'name="Teil {part}" format="r0" tcFormat="NDF" audioRole="dialogue">')
-    x.append(f'<asset-clip ref="o{part}" lane="1" offset="0s" start="0s" duration="{t(N[part])}" name="Scoreboard {part}" format="r0"/>')
+    if have(f"Scoreboard_Teil{part}.mov"): x.append(f'<asset-clip ref="o{part}" lane="1" offset="0s" start="0s" duration="{t(N[part])}" name="Scoreboard {part}" format="r0"/>')
     for k, p in sorted(P.items()):            # stats insert at each period end (in the pause)
         if p["video"] != part: continue
         f0 = round((p["end"] - OFFS[part]) * FR)
-        if k in tail: continue                # video ends before the period does -> after the video
+        if k in tail or not have(statname(k)): continue   # video ends before the period does -> after the video
         x.append(f'<asset-clip ref="s{k}" lane="2" offset="{t(f0)}" start="0s" duration="{t(SN)}" name="Statistik {k}. {G.pname}" format="r0"/>')
     marks = []
     for k, p in sorted(P.items()):
@@ -77,7 +88,7 @@ for part in G.parts:
         x.append(f'<marker start="{t(round(tt * FR))}" duration="1001/30000s" value={quoteattr(txt)}/>')
     x.append("</asset-clip>")
     offset += N[part]
-for k in sorted(tail) + [0]:                # after the last frame: stats of the last period(s), then the end card
+for k in after:                             # after the last frame: stats of the last period(s), then the end card
     x.append(f'<asset-clip ref="s{k}" offset="{t(offset)}" start="0s" duration="{t(SN)}" '
              f'name={quoteattr("Endstand" if k == 0 else f"Statistik {k}. {G.pname}")} format="r0"/>')
     offset += SN
