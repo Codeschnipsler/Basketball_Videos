@@ -210,7 +210,7 @@ class MarkPlayer:
         self.ml.bind("<<TreeviewSelect>>", self.ml_clicked)
         bf = ttk.Frame(right); bf.pack(fill="x", pady=6)
         ttk.Button(bf, text="Marker aus EDL laden…", command=self.load_edl).pack(side="left")
-        ttk.Button(bf, text="Achtel-Nr. ändern", command=self.renumber).pack(side="left", padx=6)
+        ttk.Button(bf, text=f"{G.pname}-Nr. ändern", command=self.renumber).pack(side="left", padx=6)
         ttk.Button(bf, text="Übernehmen → ②" if on_finish else "EDL schreiben", command=self.finish).pack(side="right")
 
         for seq, fn in (("<space>", lambda e: self.toggle()), ("<Left>", lambda e: self.skip(-5)),
@@ -347,8 +347,8 @@ class MarkPlayer:
     def renumber(self):
         m = self.selected()
         if not m or m["kind"] != "start":
-            messagebox.showinfo("Achtel-Nr.", "Erst einen grünen Beginn-Marker in der Liste auswählen.", parent=self.win); return
-        k = simpledialog.askinteger("Achtel-Nr.", f"Welches {self.G.pname} beginnt hier?", parent=self.win,
+            messagebox.showinfo(f"{self.G.pname}-Nr.", "Erst einen grünen Beginn-Marker in der Liste auswählen.", parent=self.win); return
+        k = simpledialog.askinteger(f"{self.G.pname}-Nr.", f"Welches {self.G.pname} beginnt hier?", parent=self.win,
                                     initialvalue=m["k"], minvalue=1, maxvalue=self.G.nper)
         if k:
             m["k"] = k
