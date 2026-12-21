@@ -56,6 +56,12 @@ for part, ts, name, col in edlmarks.read(G, edl):
     if ts - G.OFFS[part] > LEN[part] + 0.5:
         continue                                  # behind the last video (stats inserts)
     marks.append(dict(part=part, t=ts, g=gt(part, ts), name=name, col=col))
+gen = [m for m in marks if m["name"].startswith(("PRÜFEN - ", "übrig (")) or "Ende geschätzt" in m["name"]]
+if gen:
+    sys.exit(f"FEHLER: {len(gen)} Marker stammen aus der vom Tool erzeugten Marker.edl "
+             f"(z.B. '{gen[0]['name']}').\n  Diese Datei gehört nur in die fertige Timeline zur Kontrolle, "
+             f"nicht in die Timeline 'Marker setzen'.\n  Dort alle Marker löschen, deine eigenen Marker "
+             f"(bzw. deine eigene EDL) neu setzen/importieren und erneut exportieren.")
 kinds = {v: k for k, v in C.items()}
 used = {k: sum(1 for m in marks if m["col"] == v) for k, v in C.items()}
 print(f"{len(marks)} Marker: {used['start']} Beginn ({C['start']}), {used['end']} Ende ({C['end']}), "
