@@ -68,11 +68,11 @@ def stages(G, mode="check", edl=None, preview=None):
     if mode == "finish":                           # inserts: statistics per period, whole game, end, intro
         for k in range(1, G.nper + 1):            # without achtel.json: score of the period only, no players
             S.append(Stage(f"stat{k}", f"Statistik {k}. {G.pname}", ["statcard.py", gd, k],
-                           [o(f"Statistik/Statistik_{G.pname}_{k}.mov")], [G.achtel, G.pbp, G.kader_file], team_key + ["v3"]))
+                           [o(f"Statistik/Statistik_{G.pname}_{k}.mov")], [G.achtel, G.pbp, G.kader_file], team_key + ["v4"]))
         S.append(Stage("stat0", "Statistik ganzes Spiel", ["statcard.py", gd, 0], [o("Statistik/Statistik_Spiel.mov")],
-                       [G.achtel, G.pbp, G.kader_file], team_key + ["v3"]))
+                       [G.achtel, G.pbp, G.kader_file], team_key + ["v4"]))
         S.append(Stage("end", f"Endstand ({G.pname}-Übersicht)", ["endcard.py", gd], [o("Statistik/Endstand.mov")],
-                       [G.achtel, G.pbp], team_key + ["v3"]))
+                       [G.achtel, G.pbp], team_key + ["v4"]))
         S.append(Stage("intro", "Intro (Logos, Teams)", ["introcard.py", gd], [o("Statistik/Intro.mov")],
                        [Path(t["logo"]) for t in (G.home, G.away) if t.get("logo")],
                        team_key + [G.date, G.cfg.get("event")]))

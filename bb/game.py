@@ -254,7 +254,7 @@ class Game:
         for k in range(1, self.nper + 1):
             k = str(k)
             if A["players"].get(k): continue
-            pp = {no: 0 for no in mins.get(k, {})}
+            pp = {no: 0 for no, v in mins.get(k, {}).items() if v > 0}   # off at 5:00 = did not play
             for kk, t, no, pts in sc:
                 if kk == k and t == self.own.short: pp[no] = pp.get(no, 0) + pts
             for no in fouls.get(k, ()): pp.setdefault(no, 0)
@@ -287,7 +287,7 @@ class Game:
         for k, per in on.items():
             for no, c in per.items():
                 res[k][no] = res[k].get(no, 0) + c
-        return {k: {no: round(v) for no, v in P.items()} for k, P in res.items()}
+        return {k: {no: round(v) for no, v in P.items() if round(v) > 0} for k, P in res.items()}
 
     def kader(self):
         """squad per team, derived from the game report - only players who played:
