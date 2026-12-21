@@ -197,6 +197,7 @@ class MarkPlayer:
         sb = ttk.Scrollbar(rf, command=self.rep.yview); self.rep.configure(yscrollcommand=sb.set)
         self.rep.pack(side="left", fill="both", expand=True); sb.pack(side="left", fill="y")
         self.rep.bind("<<TreeviewSelect>>", self.rep_clicked)
+        self.rep.bind("<Double-1>", lambda e: self.edit_scorer(self.rep_map.get(self.rep.identify_row(e.y), (None,))[0]))
 
         ttk.Label(right, text="Marker", font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(8, 0))
         mf = ttk.Frame(right); mf.pack(fill="both", expand=True)
@@ -208,6 +209,8 @@ class MarkPlayer:
         sb = ttk.Scrollbar(mf, command=self.ml.yview); self.ml.configure(yscrollcommand=sb.set)
         self.ml.pack(side="left", fill="both", expand=True); sb.pack(side="left", fill="y")
         self.ml.bind("<<TreeviewSelect>>", self.ml_clicked)
+        self.ml.bind("<Double-1>", lambda e: self.edit_scorer(
+            self.assign.get(id(self.ml_map.get(self.ml.identify_row(e.y))), None)))
         bf = ttk.Frame(right); bf.pack(fill="x", pady=6)
         ttk.Button(bf, text="Marker aus EDL laden…", command=self.load_edl).pack(side="left")
         ttk.Button(bf, text=f"{G.pname}-Nr. ändern", command=self.renumber).pack(side="left", padx=6)
@@ -247,7 +250,7 @@ class MarkPlayer:
         """scoring entries of the report: an entry that changes neither score is a duplicate"""
         G, out, ph, pa = self.G, [], 0, 0
         if not G.pbp.exists(): return out
-        for r in G.read_pbp():
+        for i, r in enumerate(G.read_pbp()):
             try: h, a = int(r["score_home"] or ph), int(r["score_away"] or pa)
             except (ValueError, KeyError): h, a = ph, pa
             if r.get("event") in game.POINTS and (h, a) != (ph, pa):
@@ -255,7 +258,8 @@ class MarkPlayer:
                 team = ("home" if lab == G.home.short.casefold() else "away" if lab == G.away.short.casefold()
                         else "home" if h > ph else "away")
                 out.append(dict(k=int(r["period"]), clock=r.get("clock_remaining", ""), team=team,
-                                player=(r.get("player") or "").strip(), pts=game.POINTS[r["event"]], score=(h, a)))
+                                player=(r.get("player") or "").strip(), pts=game.POINTS[r["event"]], score=(h, a),
+                                row=i))
             ph, pa = h, a
         return out
 
@@ -510,6 +514,64 @@ class MarkPlayer:
         m = self.selected()
         if m: self.seek_g(m["g"] / game.FR - 3)
         self.video.focus_set()
+
+    # ---- correcting the scorer ---------------------------------------------------------------------
+    def edit_scorer(self, e):
+        """double click on a basket: enter the right player - written into pbp.csv, so the overlay,
+        the stats cards and step ② all use it (a pbp.csv changed by hand is never read again from the
+        screenshots)"""
+        if e is None:
+            messagebox.showinfo("Schütze ändern", "Doppelklick auf einen Korb-Marker, der einem Eintrag im "
+                                "Spielbericht zugeordnet ist (oder direkt auf den Eintrag).", parent=self.win)
+            self.video.focus_set(); return
+        was = self.be.playing(); self.be.set_playing(False)
+        G = self.G
+        short = G.home.short if e["team"] == "home" else G.away.short
+        names = sorted({x["player"] for x in self.report if x["team"] == e["team"] and x["player"]},
+                       key=lambda n: int(re.match(r"#?(\d+)", n).group(1)) if re.match(r"#?(\d+)", n) else 999)
+        d = tk.Toplevel(self.win); d.title("Schütze ändern"); d.transient(self.win); d.resizable(False, False)
+        ttk.Label(d, padding=(12, 10, 12, 4), text=(
+            f"{e['k']}. {G.pname}, Uhr {e['clock']}, {short}, {e['pts']} Punkt{'e' if e['pts'] > 1 else ''} "
+            f"→ {e['score'][0]}:{e['score'][1]}\nim Spielbericht: {e['player'] or '(kein Name)'}")).pack(anchor="w")
+        v = tk.StringVar(value=e["player"])
+        cb = ttk.Combobox(d, textvariable=v, values=names, width=36); cb.pack(padx=12, pady=4)
+        ttk.Label(d, foreground="#666", padding=(12, 0), text='Auswählen oder schreiben, z. B. "#7 Max Muster" oder "#7"').pack(anchor="w")
+        res = {}
+        def ok(*_):
+            res["v"] = v.get().strip(); d.destroy()
+        bf = ttk.Frame(d, padding=10); bf.pack(fill="x")
+        ttk.Button(bf, text="Abbrechen", command=d.destroy).pack(side="right")
+        ttk.Button(bf, text="Übernehmen", command=ok).pack(side="right", padx=6)
+        d.bind("<Return>", ok); d.bind("<Escape>", lambda *_: d.destroy())
+        cb.focus_set(); cb.select_range(0, "end"); d.grab_set(); self.win.wait_window(d)
+        new = res.get("v")
+        if new is not None and new != e["player"]:
+            if not re.match(r"#?\d+", new):
+                messagebox.showerror("Schütze ändern", "Bitte mit der Trikotnummer beginnen, z. B. \"#7 Max Muster\".",
+                                     parent=self.win)
+            else:
+                self.write_player(e, new if new.startswith("#") else "#" + new)
+        self.be.set_playing(was); self.video.focus_set()
+
+    def write_player(self, e, player):
+        import csv
+        f = self.G.pbp
+        raw = open(f, "rb").read()
+        bom = raw.startswith(b"\xef\xbb\xbf")
+        rows = list(csv.DictReader(open(f, encoding="utf-8-sig")))
+        cols = list(rows[0].keys()) if rows else []
+        r = rows[e["row"]]
+        if r.get("player", "").strip() != e["player"] or r.get("event") not in game.POINTS:
+            messagebox.showerror("Schütze ändern", "pbp.csv hat sich geändert - Player neu öffnen.", parent=self.win); return
+        bak = f.with_name("pbp_vor_Korrektur.csv")
+        if not bak.exists(): bak.write_bytes(raw)
+        r["player"] = player
+        with open(f, "w", encoding="utf-8-sig" if bom else "utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\r\n" if b"\r\n" in raw else "\n")
+            w.writeheader(); w.writerows(rows)
+        self.report = self.read_report()
+        self.v_info.set(f"Schütze geändert: {e['player'] or '–'} → {player} (pbp.csv)")
+        self.refresh()
 
 
 if __name__ == "__main__":
