@@ -75,9 +75,9 @@ def stages(G, mode="check", edl=None, preview=None):
         S.append(Stage("marks", "Marker einlesen, Körbe zuordnen", ["markimport.py", gd, edl],
                        [w("events_sync.csv"), w("periods.json")], [edl], [time.time()]))      # always
     ev = [w("events_sync.csv"), w("periods.json"), w("parts.json")]
-    for p in (parts if mode == "finish" else []):      # overlays only after the check
-        S.append(Stage(f"ovl{p}", f"Scoreboard-Overlay, Teil {p}", ["overlay.py", gd, p], [o(f"Scoreboard_Teil{p}.mov")],
-                       ev, team_key))
+    if mode == "finish":                           # overlays only for what is in the finished timeline
+        S.append(Stage("ovl", f"Scoreboard-Overlays je {G.pname} (nur geänderte)", ["overlay.py", gd], [], ev,
+                       team_key + [time.time()]))           # always - unchanged pieces are skipped inside
     if mode == "check":
         S.append(Stage("fcpxml", "Timeline zum Marker-Setzen (nur 2D-Videos)", ["fcpxml.py", gd, "--videos-only"],
                        [o(f"{G.title} Marker setzen.fcpxml")], [o(f"Spiel_Teil{p}_2D.mp4") for p in parts],
@@ -87,8 +87,8 @@ def stages(G, mode="check", edl=None, preview=None):
         S.append(Stage("edl", "Marker-EDL für Resolve (farbig)", ["mkedl.py", gd], [o(f"{G.title} Marker.edl")], ev + [w("extra_marks.json")],
                        [G.title, G.pname, G.cfg.get("marker_colors"), "cut1"]))
         S.append(Stage("fcpxml", "Fertige Timeline (geschnitten, mit Overlays und Einblendungen)", ["fcpxml.py", gd],
-                       [o(f"{G.title} Timeline.fcpxml")], ev + [o(f"Scoreboard_Teil{p}.mov") for p in parts]
-                       + sorted(G.output.glob("Statistik/*.mov")), [G.title, G.pname, str(G.output), "cut1"]))
+                       [o(f"{G.title} Timeline.fcpxml")], ev + sorted(G.output.glob("Scoreboard_*.mov"))
+                       + sorted(G.output.glob("Statistik/*.mov")), [G.title, G.pname, str(G.output), time.time()]))      # always (quick)
     return S
 
 

@@ -67,7 +67,9 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    bei abweichender Anzahl. Fehlt ein Marker, wird der Korb anhand der Spieluhr dazwischen geschätzt
    (Name beginnt mit **PRÜFEN**); übrige Marker werden **rosa**. Einträge, die den Spielstand nicht ändern
    (doppelt erfasst), brauchen keinen Marker. Ein Achtel darf in der nächsten Videodatei enden.
-   Danach entstehen die Scoreboard-Overlays und die **fertig geschnittene** `<Titel> Timeline.fcpxml`:
+   Danach entstehen die Scoreboard-Overlays – nur für das, was in die fertige Timeline kommt, ein Stück je
+   Achtel (`Scoreboard_Achtel_<k>.mov`); bei einem erneuten ② werden nur Stücke neu gerendert, deren Bild
+   sich ändert – und die **fertig geschnittene** `<Titel> Timeline.fcpxml`:
 
    Intro (Logos, Teamnamen) → Anwurf und 1. Achtel → Statistik des Achtels → Anwurf 2. Achtel → … →
    Statistik des letzten Achtels → Statistik des ganzen Spiels → Achtel-Übersicht (Endstand)

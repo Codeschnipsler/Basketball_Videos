@@ -82,6 +82,13 @@ def part_of(G, L, g):
     return part, round((g - S[part]) / game.FR + G.OFFS[part], 2)
 
 
+def overlay_file(G, L, g0):
+    """scoreboard overlay of the timeline piece starting at global frame g0: named after the first
+    period in it"""
+    k = next((c[3] for c in L["cards"] if c[2] == "stat" and tl2g(L, c[0]) is not None and tl2g(L, c[0]) >= g0), 0)
+    return f"Scoreboard_{G.pname}_{k}.mov"
+
+
 def card_file(G, kind, k):
     return {"intro": "Statistik/Intro.mov", "game": "Statistik/Statistik_Spiel.mov",
             "end": "Statistik/Endstand.mov"}.get(kind, f"Statistik/Statistik_{G.pname}_{k}.mov")

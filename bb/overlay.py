@@ -1,19 +1,20 @@
-"""Render a transparent scoreboard overlay video (ProRes 4444 with alpha),
-time-aligned to the 2D video of one part.
-Usage: python overlay.py GAME PART [--from S] [--dur S] [--events CSV] [--periods JSON] [--out MOV]
-Default: work/events_sync.csv + work/periods.json -> output/Scoreboard_Teil<PART>.mov"""
-import sys, csv, json, subprocess, math
+"""Render transparent scoreboard overlay videos (ProRes 4444 with alpha).
+  python overlay.py GAME          one file per piece of the finished timeline (cut.py), i.e. per period
+                                  incl. the few seconds under the cards: output/Scoreboard_<Achtel>_<k>.mov;
+                                  a piece whose picture does not change is not rendered again
+  python overlay.py GAME PART [--from S] [--dur S] [--out MOV]   test: along the 2D video of one part
+Reads work/events_sync.csv + work/periods.json"""
+import sys, csv, json, subprocess, math, hashlib
 import numpy as np
 from PIL import Image, ImageDraw
-import game
+import game, cut
 
 argv = sys.argv[1:]
 t_from = game.arg(argv, "--from", 0.0, float)
 dur = game.arg(argv, "--dur", None, float)
 evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out")
-G = game.load(argv[0]); vno = int(argv[1])
+G = game.load(argv[0]); vno = int(argv[1]) if len(argv) > 1 else None
 evf = evf or G.w("events_sync.csv"); perf = perf or G.w("periods.json")
-out = out or G.o(f"Scoreboard_Teil{vno}.mov")
 OFFS = G.OFFS
 L = G.plen
 W, H, FPS = 1920, 1080, game.FR
@@ -149,20 +150,61 @@ def draw(st):
     return im
 
 
-total = (dur if dur else G.len2d(vno) - t_from)
-n = int(total * FPS)
-print(f"{n} frames -> {out}", flush=True)
-enc = subprocess.Popen(game.prores_cmd(out), stdin=subprocess.PIPE)
-last, buf = None, None
-for i in range(n):
-    ts = GS[vno] + OFFS[vno] + t_from + i / FPS
-    st = state(ts)
-    if st != last:
-        buf = draw(st).tobytes(); last = st
-    enc.stdin.write(buf)
-    if i % 9000 == 0 and i:
-        print(f"{i / FPS / 60:.1f} min", flush=True)
-enc.stdin.close()
-if enc.wait() != 0:
-    sys.exit("ffmpeg failed")
-print("done", n, "frames")
+def render(out, t0, n):
+    """n frames from global time t0 (s, parts one after another)"""
+    enc = subprocess.Popen(game.prores_cmd(out), stdin=subprocess.PIPE)
+    last, buf = None, None
+    for i in range(n):
+        st = state(t0 + i / FPS)
+        if st != last:
+            buf = draw(st).tobytes(); last = st
+        enc.stdin.write(buf)
+        if i % 9000 == 0 and i:
+            print(f"   {i / FPS / 60:.1f} min", flush=True)
+    enc.stdin.close()
+    if enc.wait() != 0:
+        sys.exit("ffmpeg failed")
+
+
+def changes(t0, n):
+    """fingerprint of everything shown: the frames where the picture changes, with the new state"""
+    h, last = hashlib.sha256(), None
+    for i in range(n):
+        st = state(t0 + i / FPS)
+        if st != last:
+            h.update(repr((i, st)).encode()); last = st
+    return h.hexdigest()
+
+
+if vno is not None:                               # test mode along one part
+    out = out or G.o(f"Scoreboard_Teil{vno}.mov")
+    n = int((dur if dur else G.len2d(vno) - t_from) * FPS)
+    print(f"{n} frames -> {out}", flush=True)
+    render(out, GS[vno] + OFFS[vno] + t_from, n)
+    print("done", n, "frames"); sys.exit()
+
+Pr = {int(k): v for k, v in json.load(open(perf)).items()}
+LAY = cut.layout(G, Pr)
+kf = G.w("overlay_keys.json")
+keys = json.load(open(kf)) if kf.exists() else {}
+style = [list(HOME.items()), list(AWAY.items()), G.font, G.pname, "ovl1"]
+want, total = {}, 0
+for tl, g0, g1 in LAY["segs"]:
+    name = cut.overlay_file(G, LAY, g0)
+    want[name] = (g0, g1)
+for name, (g0, g1) in want.items():
+    t0, n = g0 / FPS, g1 - g0
+    key = hashlib.sha256((changes(t0, n) + repr(style) + str(n)).encode()).hexdigest()
+    path = G.o(name)
+    if path.exists() and keys.get(name) == key:
+        print(f"{name}: unverändert", flush=True); continue
+    print(f"{name}: {n / FPS / 60:.1f} min rendern", flush=True)
+    keys.pop(name, None); json.dump(keys, open(kf, "w"), indent=1)
+    tmp = path.with_name(path.stem + "_in_Arbeit.mov")          # an aborted run leaves no half file behind
+    render(tmp, t0, n); tmp.replace(path); total += n
+    keys[name] = key; json.dump(keys, open(kf, "w"), indent=1)
+for old in G.output.glob(f"Scoreboard_{G.pname}_*.mov"):
+    if old.name not in want:
+        old.unlink(); keys.pop(old.name, None); print("entfernt (nicht mehr gebraucht):", old.name)
+json.dump(keys, open(kf, "w"), indent=1)
+print(f"fertig: {total / FPS / 60:.1f} min gerendert")
