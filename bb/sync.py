@@ -77,17 +77,24 @@ for j, k in enumerate(order):
         p["start"] = max(0.0, p["end"] - L) if first else p["end"] - L * scale
     if p["end"] is None:
         p["end"] = p["start"] + L * scale; p["end_estimated"] = True
+P = dict(sorted(P.items()))
+OV = G.overrides_data()
+for k, v in OV.get("periods", {}).items():      # fixed boundaries (from the period check or by hand)
+    k = int(k)
+    if k not in P:
+        if "video" not in v or "start" not in v: continue
+        P[k] = {"video": int(v["video"]), "start": float(v["start"]), "end": None}
+    P[k].update(v); P[k]["video"] = int(P[k]["video"])
+    if "start" in v: P[k].pop("start_estimated", None)
+    if "end" in v: P[k].pop("end_estimated", None)
+    elif P[k].get("end") is None or P[k].get("end_estimated"):
+        P[k]["end"] = P[k]["start"] + L * scale; P[k]["end_estimated"] = True
+P = dict(sorted(P.items()))
 missing = [k for k in range(1, G.nper + 1) if k not in P]
 if missing:      # not recorded: no markers for them; score, statistics and final score still use the full report
     print(f"Hinweis: {G.pname} {missing} keinem Video zugeordnet - gelten als nicht aufgenommen", flush=True)
 if not P:
     sys.exit(f"Kein {G.pname} einem Video zugeordnet (Reiter 'Videos', Abschnitte)")
-P = dict(sorted(P.items()))
-OV = G.overrides_data()
-for k, v in OV.get("periods", {}).items():
-    if int(k) not in P: continue
-    P[int(k)].update(v)
-    if "end" in v: P[int(k)].pop("end_estimated", None)
 PINS = OV.get("pins", {})
 NOTES = OV.get("notes", {})               # "home:away" -> text shown instead of the scorer
 for k, p in P.items():

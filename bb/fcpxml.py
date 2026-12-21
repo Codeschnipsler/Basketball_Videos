@@ -1,6 +1,6 @@
 """Build an FCPXML timeline for DaVinci Resolve: V1 = all parts, V2 = scoreboard overlays,
 V3 = stats inserts; markers at period start/end and at every basket.
-Usage: python fcpxml.py GAME [--events CSV] [--periods JSON] [--out FCPXML]
+Usage: python fcpxml.py GAME [--events CSV] [--periods JSON] [--out FCPXML] [--periods-only]
 Media are referenced in the output folder: Spiel_Teil<p>_2D.mp4, Scoreboard_Teil<p>.mov,
 Statistik/Statistik_<Name>_<k>.mov, Statistik/Endstand.mov"""
 import sys, csv, json
@@ -10,6 +10,7 @@ import game
 
 argv = sys.argv[1:]
 evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out")
+ponly = "--periods-only" in argv          # first check: only the period boundaries (also estimated ones)
 G = game.load(argv[0])
 evf = evf or G.w("events_sync.csv"); perf = perf or G.w("periods.json")
 out = out or G.o(f"{G.title} Timeline.fcpxml")
@@ -77,8 +78,9 @@ for part in G.parts:
         if p["video"] != part: continue
         s2, e2 = p["start"] - OFFS[part], p["end"] - OFFS[part]
         if s2 > 0: marks.append((s2, f"{k}. {G.pname} Beginn"))
-        if 0 < e2 < N[part] / FR and not p.get("end_estimated"): marks.append((e2, f"{k}. {G.pname} Ende - Pause"))
-    for r in ev:
+        if 0 < e2 < N[part] / FR and (ponly or not p.get("end_estimated")):
+            marks.append((e2, f"{k}. {G.pname} Ende" + (" (geschätzt)" if p.get("end_estimated") else " - Pause")))
+    for r in ([] if ponly else ev):
         if int(r["video"]) != part: continue
         tt = float(r["t_2d"])
         if 0 < tt < N[part] / FR:

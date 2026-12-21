@@ -42,12 +42,20 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    Bei 5,7K legt die Kamera **jede Linse als eigene Datei** ab (`VID_…_00_….insv` / `VID_…_10_….insv`,
    gleiche Uhrzeit): dann im Reiter „Videos“ für alle Teile die Dateien der Linse zum Spielfeld eintragen,
    die Linsenwahl im Editor wirkt dort nicht.
-7. **Ausführen → Bis zur Kontrolle ausführen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange).
+7. **① Bis zur Kontrolle ausführen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange).
    Abbrechen und erneut starten ist jederzeit möglich – fertige Schritte werden übersprungen.
-8. **Kontrolle in Resolve:** `<Titel> Timeline.fcpxml` importieren, Achtel-Grenzen (grün/rot) und
-   Körbe prüfen – besonders gelbe Marker (nur geschätzt) – und verschieben. Dann Timeline-Marker als EDL
-   exportieren.
-9. **Nach Kontrolle fertigstellen…** → EDL wählen: Scoreboard-Overlays, Timeline und Marker werden neu erzeugt.
+8. **Kontrolle der Achtel in Resolve:** `<Titel> Timeline.fcpxml` importieren (Start-Timecode
+   `00:00:00:00`), `<Titel> Marker.edl` als Timeline-Marker importieren (Mediathek: Rechtsklick auf die
+   Timeline → Timelines → Importieren → Timeline-Marker aus EDL). Sie enthält nur die Achtel-Grenzen
+   (grün „k. Achtel Beginn“, rot „k. Achtel Ende“, auch geschätzte) → auf die richtige Stelle schieben,
+   fehlende als Marker mit genau diesem Namen anlegen. Dann Timeline-Marker als EDL exportieren.
+9. **② Achtel übernehmen…** → diese EDL wählen: die Grenzen werden festgelegt (`overrides.json`), die
+   Körbe mit Anzeigetafel und Spielbericht in die Achtel verteilt, neue Timeline und Marker-EDL mit allen
+   Markern.
+10. **Kontrolle der Körbe in Resolve:** Timeline neu importieren, Marker-EDL importieren, Körbe prüfen –
+   besonders gelbe Marker (nur geschätzt) – und verschieben. Timeline-Marker als EDL exportieren.
+11. **③ Nach Kontrolle fertigstellen…** → EDL wählen: Scoreboard-Overlays, Timeline und Marker werden
+   neu erzeugt.
 
 **Probeclip…** rendert einen kurzen Ausschnitt mit den aktuellen Kamera-Einstellungen
 (`work/preview_<Teil>.mp4`), z. B. um den Zoom an einem Fast Break zu prüfen.

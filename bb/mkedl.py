@@ -1,5 +1,5 @@
 """Timeline markers as EDL for Resolve (Timeline > Import > Timeline Markers from EDL).
-Usage: python mkedl.py GAME [--events CSV] [--periods JSON] [--out EDL]
+Usage: python mkedl.py GAME [--events CSV] [--periods JSON] [--out EDL] [--periods-only]
 Default: work/events_sync.csv + work/periods.json -> output/<title> Marker.edl
 Colours: green/red = period start/end, blue = scoreboard, cyan = manual, yellow = model (check!)"""
 import sys, csv, json
@@ -7,6 +7,7 @@ import game
 
 argv = sys.argv[1:]
 evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out")
+ponly = "--periods-only" in argv          # first check: only the period boundaries (also estimated ones)
 G = game.load(argv[0])
 evf = evf or G.w("events_sync.csv"); perf = perf or G.w("periods.json")
 out = out or G.o(f"{G.title} Marker.edl")
@@ -34,8 +35,9 @@ for part in G.parts:
         if p["video"] != part: continue
         s2, e2 = p["start"] - OFFS[part], p["end"] - OFFS[part]
         if 0 < s2 < lim: marks.append((part, s2, "Green", f"{k}. {G.pname} Beginn"))
-        if 0 < e2 < lim and not p.get("end_estimated"): marks.append((part, e2, "Red", f"{k}. {G.pname} Ende - Pause"))
-    for r in ev:
+        if 0 < e2 < lim and (ponly or not p.get("end_estimated")):
+            marks.append((part, e2, "Red", f"{k}. {G.pname} Ende" + (" (geschätzt)" if p.get("end_estimated") else " - Pause")))
+    for r in ([] if ponly else ev):
         if int(r["video"]) != part: continue
         tt = float(r["t_2d"])
         if 0 < tt < lim:

@@ -1,7 +1,9 @@
 """Run the whole pipeline for one game.
 
   python bb/run.py GAME                  everything up to the manual check in Resolve
-  python bb/run.py GAME --finish EDL     after the check: read the corrected marker EDL,
+  python bb/run.py GAME --periods EDL    after the period check: fix the period boundaries from
+                                         the marker EDL, place the baskets, new markers for the basket check
+  python bb/run.py GAME --finish EDL     after the basket check: read the corrected marker EDL,
                                          render overlays, rebuild timeline + markers
   python bb/run.py GAME --preview PART T [DUR]   camera test clip (default 60 s) from source
                                          time T -> work/preview_<PART>.mp4
@@ -62,10 +64,7 @@ def stages(G, mode="check", edl=None, preview=None):
                            [G.parts[p]["video"]], [G.lens(p)[:2]]))
             S.append(Stage(f"cam{p}", f"Kamerapfad, Teil {p}", ["camera.py", gd, p], [w(f"v{p}_path.npz")],
                            [w(f"v{p}.npz")], [G.camera, G.court]))
-        S.append(Stage("sync", "Körbe aus dem Spielbericht zuordnen", ["sync.py", gd],
-                       [w("events_sync.csv"), w("periods.json")],
-                       [G.pbp, G.overrides] + [w(f"v{p}_path.npz") for p in parts] + [w(f"a{p}_sig.npz") for p in parts],
-                       [G.cfg["parts"], G.nper, G.plen]))
+        S.append(sync_stage(G, gd, parts, w))
         if G.achtel.exists() or dbb:
             for k in range(1, G.nper + 1):
                 S.append(Stage(f"stat{k}", f"Statistik {k}. {G.pname}", ["statcard.py", gd, k],
@@ -75,6 +74,10 @@ def stages(G, mode="check", edl=None, preview=None):
         for p in parts:
             S.append(Stage(f"render{p}", f"2D-Video rendern, Teil {p} (GPU, lange)", ["render.py", gd, p],
                            [o(f"Spiel_Teil{p}_2D.mp4")], [w(f"v{p}_path.npz"), G.parts[p]["video"]], [G.parts[p]["start"], G.lens(p, native=True)[:2]]))
+    if mode == "periods":                               # after the period check
+        S.append(Stage("periods", f"{G.pname}-Grenzen aus der Marker-EDL übernehmen", ["periodimport.py", gd, edl],
+                       [G.overrides], [edl], [time.time()]))                  # always
+        S.append(sync_stage(G, gd, parts, w))
     if mode == "finish":
         S.append(Stage("edlimport", "Korrigierte Marker einlesen", ["edlimport.py", gd, edl],
                        [w("events_sync.csv")], [edl], [time.time()]))           # always
@@ -82,10 +85,20 @@ def stages(G, mode="check", edl=None, preview=None):
     for p in (parts if mode == "finish" else []):      # overlays only after the check
         S.append(Stage(f"ovl{p}", f"Scoreboard-Overlay, Teil {p}", ["overlay.py", gd, p], [o(f"Scoreboard_Teil{p}.mov")],
                        ev, team_key))
-    S.append(Stage("edl", "Marker-EDL für Resolve", ["mkedl.py", gd], [o(f"{G.title} Marker.edl")], ev, [G.title, G.pname]))
-    S.append(Stage("fcpxml", "Timeline für Resolve", ["fcpxml.py", gd], [o(f"{G.title} Timeline.fcpxml")], ev,
+    po = ["--periods-only"] if mode == "check" else []   # first check: only the period boundaries
+    what = f"nur {G.pname}-Grenzen" if po else "alle Marker"
+    S.append(Stage("edl", f"Marker-EDL für Resolve ({what})", ["mkedl.py", gd, *po], [o(f"{G.title} Marker.edl")], ev,
+                   [G.title, G.pname]))
+    S.append(Stage("fcpxml", "Timeline für Resolve", ["fcpxml.py", gd, *po], [o(f"{G.title} Timeline.fcpxml")], ev,
                    [G.title, G.pname, str(G.output)]))
     return S
+
+
+def sync_stage(G, gd, parts, w):
+    return Stage("sync", "Körbe aus dem Spielbericht zuordnen", ["sync.py", gd],
+                 [w("events_sync.csv"), w("periods.json")],
+                 [G.pbp, G.overrides] + [w(f"v{p}_path.npz") for p in parts] + [w(f"a{p}_sig.npz") for p in parts],
+                 [G.cfg["parts"], G.nper, G.plen])
 
 
 def preflight(G, mode):
@@ -139,6 +152,7 @@ def preflight(G, mode):
 def main(argv):
     argv = list(argv)
     edl = game.arg(argv, "--finish")
+    pedl = game.arg(argv, "--periods")
     redo = game.arg(argv, "--redo", "")
     only = game.arg(argv, "--only", "")
     pv = None
@@ -149,7 +163,8 @@ def main(argv):
     force = "--force" in argv; argv = [a for a in argv if a != "--force"]
     only_list = "--list" in argv; argv = [a for a in argv if a != "--list"]
     G = game.load(argv[0])
-    mode = "finish" if edl else "preview" if pv else "check"
+    mode = "finish" if edl else "periods" if pedl else "preview" if pv else "check"
+    edl = edl or pedl
     if edl:
         edl = str(Path(edl).resolve())
     S = stages(G, mode, edl, pv)
@@ -198,9 +213,14 @@ def main(argv):
         print(f"   ({(time.time() - t0) / 60:.1f} min)", flush=True)
     if mode == "finish":
         shutil.copy(G.w("events_sync.csv"), G.o("Koerbe_Videozeiten.csv"))
-    msg = {"check": f"== BEREIT ZUR KONTROLLE ({(time.time() - t_all) / 60:.0f} min). In Resolve: Timeline "
-                    f"'{G.title} Timeline.fcpxml' importieren (oder Marker-EDL), {G.pname}-Grenzen und gelbe Marker "
-                    f"prüfen/verschieben, dann Marker als EDL exportieren und 'Nach Kontrolle fertigstellen'.",
+    msg = {"check": f"== BEREIT ZUR KONTROLLE DER {G.pname.upper()} ({(time.time() - t_all) / 60:.0f} min). In Resolve: "
+                    f"Timeline '{G.title} Timeline.fcpxml' importieren (Start-Timecode 00:00:00:00), "
+                    f"'{G.title} Marker.edl' als Timeline-Marker importieren, nur die {G.pname}-Grenzen "
+                    f"(grün Beginn, rot Ende) auf die richtige Stelle schieben, Marker als EDL exportieren und "
+                    f"'{G.pname} übernehmen' wählen.",
+           "periods": f"== BEREIT ZUR KONTROLLE DER KÖRBE. In Resolve: Timeline neu importieren und "
+                      f"'{G.title} Marker.edl' als Timeline-Marker importieren, Körbe prüfen (gelb = nur geschätzt), "
+                      f"Marker als EDL exportieren und 'Nach Kontrolle fertigstellen'.",
            "finish": f"== FERTIG. Overlays, Timeline und Marker im Ausgabeordner {G.output} sind aktualisiert.",
            "preview": f"== PROBECLIP: {S[-1].outputs[0]}"}[mode]
     if only:
