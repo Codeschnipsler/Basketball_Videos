@@ -58,7 +58,7 @@ def layout(G, P):
         segs.append((tl_a, g_a, g_end))
         tl_e = tl_a + g_end - g_a
         if tl_e < total: gaps.append((tl_e, total - tl_e))
-    return dict(segs=segs, gaps=gaps, cards=cards, total=total, N=N, S=S)
+    return dict(segs=segs, gaps=gaps, cards=cards, total=total, N=N, S=S, gs=gs)
 
 
 def g2tl(L, g):
@@ -85,7 +85,8 @@ def part_of(G, L, g):
 def overlay_file(G, L, g0):
     """scoreboard overlay of the timeline piece starting at global frame g0: named after the first
     period in it"""
-    k = next((c[3] for c in L["cards"] if c[2] == "stat" and tl2g(L, c[0]) is not None and tl2g(L, c[0]) >= g0), 0)
+    seg = next(s for s in L["segs"] if s[1] == g0)
+    k = min((k for k, g in L["gs"].items() if seg[1] <= g < seg[2]), default=0)
     return f"Scoreboard_{G.pname}_{k}.mov"
 
 

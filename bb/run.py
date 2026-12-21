@@ -114,7 +114,7 @@ def preflight(G, mode):
             except ImportError:
                 err.append("Paket 'anthropic' fehlt (pip install anthropic) - oder Spielbericht als CSV eintragen")
         elif not G.achtel.exists():
-            warn.append(f"{G.achtel.name} fehlt: Statistik-Einblendungen nur mit Spielstand (ohne Spieler), Endstand aus dem Spielbericht")
+            warn.append(f"{G.achtel.name} fehlt: Spielerzahlen der Statistik-Einblendungen aus dem Spielbericht")
     if not G.court:
         err.append("Spielfeld-Polygon fehlt (Halle einrichten)")
     for t in (G.home, G.away):
