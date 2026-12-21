@@ -586,6 +586,8 @@ class App:
         self.b_check.pack(side="left")
         self.b_finish = ttk.Button(bf, text="② Marker übernehmen…", command=self.run_finish)
         self.b_finish.pack(side="left", padx=6)
+        self.b_marks = ttk.Button(bf, text="Marker setzen…", command=self.run_marks)
+        self.b_marks.pack(side="left", padx=(6, 0), before=self.b_finish)
         self.b_prev = ttk.Button(bf, text="Probeclip…", command=self.run_preview); self.b_prev.pack(side="left")
         self.b_stop = ttk.Button(bf, text="■ Abbrechen", command=self.stop, state="disabled"); self.b_stop.pack(side="left", padx=6)
         ttk.Checkbutton(bf, text="Alles neu berechnen", variable=self.force).pack(side="left", padx=12)
@@ -871,7 +873,7 @@ class App:
                                      encoding="utf-8", errors="replace", env=env, **kw)
         self.cur = None; self.t0 = time.time(); self.t_stage = time.time()
         threading.Thread(target=self.reader, args=(self.proc,), daemon=True).start()
-        for b in (self.b_check, self.b_finish, self.b_prev): b.configure(state="disabled")
+        for b in (self.b_check, self.b_marks, self.b_finish, self.b_prev): b.configure(state="disabled")
         self.b_stop.configure(state="normal")
         self.status.set("Läuft …")
 
@@ -920,10 +922,10 @@ class App:
         self.proc = None
         cb, self.after_run = getattr(self, "after_run", None), None
         if cb:
-            for b in (self.b_check, self.b_finish, self.b_prev): b.configure(state="normal")
+            for b in (self.b_check, self.b_marks, self.b_finish, self.b_prev): b.configure(state="normal")
             self.b_stop.configure(state="disabled")
             cb(rc); return
-        for b in (self.b_check, self.b_finish, self.b_prev): b.configure(state="normal")
+        for b in (self.b_check, self.b_marks, self.b_finish, self.b_prev): b.configure(state="normal")
         self.b_stop.configure(state="disabled")
         if rc == 0 and "BEREIT ZUR KONTROLLE" in self.status.get():
             messagebox.showinfo("Bereit zur Kontrolle", self.status.get().split(". ", 1)[-1])
@@ -952,6 +954,16 @@ class App:
         f = filedialog.askopenfilename(parent=self.root, title="Marker-EDL aus Resolve (grün/rot = Achtel, gelb/blau = Körbe Heim/Gast)",
                                        initialdir=str(self.cur_output()), filetypes=[("EDL", "*.edl"), ("Alle", "*.*")])
         if f: self.start(["--finish", f] + ([] if self.video.get() else ["--no-video"]), "finish")
+
+    def run_marks(self):
+        """marker player: the 2D videos with hotkeys, the game report alongside; 'Übernehmen' starts ②"""
+        if not self.gdir: return
+        import markplayer
+        try:
+            markplayer.MarkPlayer(self.root, self.gdir, on_finish=lambda edl: self.start(
+                ["--finish", edl] + ([] if self.video.get() else ["--no-video"]), "finish"))
+        except Exception as e:
+            messagebox.showerror("Marker setzen", str(e), parent=self.root)
 
     def run_preview(self):
         if not self.parts: return

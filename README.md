@@ -16,7 +16,8 @@ venv\Scripts\pip install torch torchvision --index-url https://download.pytorch.
 
 torch zuletzt und mit CUDA installieren (ultralytics bringt sonst die CPU-Version mit); der Ablauf
 prüft das vorab. ffmpeg (mit NVENC) muss im PATH sein. `yolov8m.pt` nach `bb/` legen (sonst lädt ultralytics es
-beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
+beim ersten Lauf herunter). Für den Marker-Player mit Ton: **VLC (64 Bit)** von videolan.org
+installieren (`python-vlc` steuert es; ohne VLC läuft der Player stumm). Start: **`Basketball.bat`** doppelklicken.
 
 ## Ablauf mit der Oberfläche
 
@@ -45,7 +46,17 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
 7. **① 2D-Videos erzeugen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange), dazu die
    Statistik-Einblendungen und `<Titel> 1 Marker setzen.fcpxml` (nur die 2D-Videos).
    Abbrechen und erneut starten ist jederzeit möglich – fertige Schritte werden übersprungen.
-8. **Marker setzen in Resolve:** `<Titel> 1 Marker setzen.fcpxml` importieren (Start-Timecode
+8. **Marker setzen – im Tool:** Reiter Ausführen → **„Marker setzen…“**. Der Player spielt die 2D-Videos
+   hintereinander; Tasten **B**/1 = Beginn, **E**/2 = Ende, **H**/3 = Korb Heim, **G**/4 = Korb Gast,
+   Leertaste = Pause, ←/→ 5 s (Shift 1 s), ↑/↓ 30 s, +/− Tempo, Strg+Z/⌫ = letzten Marker weg,
+   Entf = markierten weg, [ ] = markierten um 0,5 s verschieben. Rechts der Spielbericht je Achtel:
+   jeder Eintrag zeigt seinen Marker (k-ter Korb-Marker eines Teams im Achtel = k-ter Eintrag), oben
+   der nächste erwartete Korb je Team, unten der Stand laut Markern. Achtel-Kopf grün = Anzahl passt,
+   rot = Marker fehlen/zu viele. Klick auf einen Eintrag/Marker springt hin. Gespeichert wird laufend
+   (`work/marks_tool.json`); „Marker aus EDL laden…“ übernimmt in Resolve gesetzte Marker.
+   **„Übernehmen → ②“** schreibt `<Titel> Marker (Tool).edl` und startet ②.
+
+   **Oder in Resolve:** `<Titel> 1 Marker setzen.fcpxml` importieren (Start-Timecode
    `00:00:00:00`) und Marker setzen – die **Farbe** zählt, der Name ist egal:
 
    | Farbe | Bedeutung |
