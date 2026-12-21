@@ -3,7 +3,7 @@ finished, cut timeline (positions from cut.py), in the colours of the marker che
 markimport.py: green/red = period start/end, yellow/blue = basket home/away (names start with PRÜFEN
 where the basket had no marker), pink = leftover markers, purple = estimated period end (ignored).
 Usage: python mkedl.py GAME [--events CSV] [--periods JSON] [--out EDL]
-Default: work/events_sync.csv + work/periods.json -> output/<title> Marker.edl"""
+Default: work/events_sync.csv + work/periods.json -> output/<title> 2 Final Kontroll-Marker.edl"""
 import sys, csv, json
 import game, edlmarks, cut
 
@@ -11,7 +11,7 @@ argv = sys.argv[1:]
 evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out")
 G = game.load(argv[0])
 evf = evf or G.w("events_sync.csv"); perf = perf or G.w("periods.json")
-out = out or G.o(f"{G.title} Marker.edl")
+out = out or G.o(f"{G.title} 2 Final Kontroll-Marker.edl")
 C = edlmarks.colours(G)
 FR = game.FR
 OFFS = G.OFFS
@@ -53,7 +53,7 @@ for r in ev:
 for x in extra:
     add(int(x["video"]), float(x["t_src"]), "Pink", f"übrig ({x['why']}) - wird ignoriert")
 marks.sort(key=lambda m: m[0])
-L = [f"TITLE: {cut.title(G)} Marker", "FCM: NON-DROP FRAME", ""]
+L = [f"TITLE: {cut.title(G)} Kontroll-Marker", "FCM: NON-DROP FRAME", ""]
 for i, (f, col, txt) in enumerate(marks, 1):
     L.append(f"{i:03d}  001      V     C        {tc(f)} {tc(f + 1)} {tc(f)} {tc(f + 1)}  ")
     L.append(f" |C:ResolveColor{col} |M:{txt} |D:1")

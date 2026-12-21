@@ -16,7 +16,7 @@ perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out"); game.arg(argv
 vonly = "--videos-only" in argv
 G = game.load(argv[0])
 perf = perf or G.w("periods.json")
-out = out or G.o(f"{G.title} Timeline.fcpxml")
+out = out or G.o(f"{G.title} 2 Final.fcpxml")
 D = G.output.as_posix().rstrip("/") + "/"
 
 
@@ -37,7 +37,7 @@ sc = [r for r in G.read_pbp() if r["event"] in game.POINTS] if G.pbp.exists() el
 sh, sa = (sc[-1]["score_home"], sc[-1]["score_away"]) if sc else (0, 0)       # final score from the report
 if vonly:
     L = dict(segs=[(S[p], S[p], S[p] + N[p]) for p in G.parts], gaps=[], cards=[], total=TOT)
-    name = f"{G.title} Marker setzen"
+    name = f"{G.title} 1 Marker setzen"
 else:
     L = cut.layout(G, {int(k): v for k, v in json.load(open(perf)).items()})
     name = f"{cut.title(G)} {sh}:{sa}"

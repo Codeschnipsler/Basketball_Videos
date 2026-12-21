@@ -1,7 +1,7 @@
 """Read the markers of an EDL exported from Resolve (Timelines > Export > Timeline Markers to EDL).
 read(G, edl) -> [(part, source_seconds, name, colour)] in timeline order (colour e.g. "Blue").
-Works for both timelines: "<title> Marker setzen" (all 2D videos one after another) and the finished,
-cut timeline "<title> Final ..." (recognised by its name in the EDL; mapped back with cut.py and the
+Works for both timelines: "<title> 1 Marker setzen" (all 2D videos one after another) and the finished,
+cut timeline "<title> 2 Final ..." (recognised by its name in the EDL; mapped back with cut.py and the
 current work/periods.json). A timeline starting at 01:00:00:00 is handled."""
 import re, sys, json
 import game, cut
@@ -28,7 +28,7 @@ def read(G, edl):
     if not marks: sys.exit(f"keine Marker in {edl}")
     if min(m[0] for m in marks) >= 30 * 3600:          # timeline starting at 01:00:00:00
         marks = [(f - 30 * 3600, n, c) for f, n, c in marks]
-    final = title.startswith(cut.title(G)) and G.w("periods.json").exists()
+    final = title.startswith((cut.title(G), f"{G.title} Final")) and G.w("periods.json").exists()
     if final:
         L = cut.layout(G, {int(k): v for k, v in json.load(open(G.w("periods.json"))).items()})
         print(f"EDL aus der fertigen Timeline '{title}' (geschnitten)")
@@ -36,6 +36,10 @@ def read(G, edl):
         N, S, TOT = cut.starts(G)
         L = dict(segs=[(0, 0, TOT)], S=S)
         print(f"EDL aus der Timeline '{title}' (alle Videos ungeschnitten)")
+        if not title.startswith((f"{G.title} 1 Marker setzen", f"{G.title} Marker setzen")):
+            print(f"  ACHTUNG: unbekannter Timeline-Name. Erwartet '{G.title} 1 Marker setzen' oder "
+                  f"'{cut.title(G)} …'. Stammt die EDL aus einer umbenannten Kopie der fertigen "
+                  f"Timeline, landen alle Marker an falschen Stellen.")
     out, lost = [], 0
     for f, name, col in sorted(marks):
         g = cut.tl2g(L, f)

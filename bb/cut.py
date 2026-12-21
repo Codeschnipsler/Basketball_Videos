@@ -28,7 +28,7 @@ def gframe(G, S, part, ts):
 
 
 def title(G):
-    return f"{G.title} Final"
+    return f"{G.title} 2 Final"
 
 
 def layout(G, P):

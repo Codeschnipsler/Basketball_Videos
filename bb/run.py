@@ -81,14 +81,14 @@ def stages(G, mode="check", edl=None, preview=None):
                        team_key + [time.time()]))           # always - unchanged pieces are skipped inside
     if mode == "check":
         S.append(Stage("fcpxml", "Timeline zum Marker-Setzen (nur 2D-Videos)", ["fcpxml.py", gd, "--videos-only"],
-                       [o(f"{G.title} Marker setzen.fcpxml")], [o(f"Spiel_Teil{p}_2D.mp4") for p in parts],
+                       [o(f"{G.title} 1 Marker setzen.fcpxml")], [o(f"Spiel_Teil{p}_2D.mp4") for p in parts],
                        [G.title, str(G.output), "v2"]))
-        S[-1].args += ["--out", str(o(f"{G.title} Marker setzen.fcpxml"))]
+        S[-1].args += ["--out", str(o(f"{G.title} 1 Marker setzen.fcpxml"))]
     if mode == "finish":
-        S.append(Stage("edl", "Marker-EDL für Resolve (farbig)", ["mkedl.py", gd], [o(f"{G.title} Marker.edl")], ev + [w("extra_marks.json")],
+        S.append(Stage("edl", "Marker-EDL für Resolve (farbig)", ["mkedl.py", gd], [o(f"{G.title} 2 Final Kontroll-Marker.edl")], ev + [w("extra_marks.json")],
                        [G.title, G.pname, G.cfg.get("marker_colors"), "cut1"]))
         S.append(Stage("fcpxml", "Fertige Timeline (geschnitten, mit Overlays und Einblendungen)", ["fcpxml.py", gd],
-                       [o(f"{G.title} Timeline.fcpxml")], ev + sorted(G.output.glob("Scoreboard_*.mov"))
+                       [o(f"{G.title} 2 Final.fcpxml")], ev + sorted(G.output.glob("Scoreboard_*.mov"))
                        + sorted(G.output.glob("Statistik/*.mov")), [G.title, G.pname, str(G.output), time.time()]))      # always (quick)
     return S
 
@@ -203,12 +203,12 @@ def main(argv):
         print(f"   ({(time.time() - t0) / 60:.1f} min)", flush=True)
     if mode == "finish":
         shutil.copy(G.w("events_sync.csv"), G.o("Koerbe_Videozeiten.csv"))
-    msg = {"check": f"== 2D-VIDEOS FERTIG ({(time.time() - t_all) / 60:.0f} min). In Resolve: '{G.title} Marker setzen.fcpxml' "
+    msg = {"check": f"== 2D-VIDEOS FERTIG ({(time.time() - t_all) / 60:.0f} min). In Resolve: '{G.title} 1 Marker setzen.fcpxml' "
                     f"importieren (Start-Timecode 00:00:00:00) und Marker setzen: grün = {G.pname} Beginn, "
                     f"rot = Ende, gelb = Korb {G.home.short}, blau = Korb {G.away.short} (jeder Freiwurf ein Marker). "
                     f"Dann Timeline-Marker als EDL exportieren und 'Marker übernehmen' wählen.",
-           "finish": f"== FERTIG. In Resolve '{G.title} Timeline.fcpxml' importieren (schon geschnitten: Intro, "
-                     f"{G.pname}, Statistik, Endstand) und '{G.title} Marker.edl' als Timeline-Marker dazu. Rosa = übrige "
+           "finish": f"== FERTIG. In Resolve '{G.title} 2 Final.fcpxml' importieren (schon geschnitten: Intro, "
+                     f"{G.pname}, Statistik, Endstand) und '{G.title} 2 Final Kontroll-Marker.edl' als Timeline-Marker dazu. Rosa = übrige "
                      f"Marker, 'PRÜFEN' = Korb ohne Marker (geschätzt). Korrektur: Marker verschieben/umfärben, als EDL "
                      f"exportieren und erneut 'Marker übernehmen' - sonst direkt rendern.",
            "preview": f"== PROBECLIP: {S[-1].outputs[0]}"}[mode]

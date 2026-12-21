@@ -43,9 +43,9 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    gleiche Uhrzeit): dann im Reiter „Videos“ für alle Teile die Dateien der Linse zum Spielfeld eintragen,
    die Linsenwahl im Editor wirkt dort nicht.
 7. **① 2D-Videos erzeugen.** Läuft unbeaufsichtigt (Erkennung + Rendern dauern lange), dazu die
-   Statistik-Einblendungen und `<Titel> Marker setzen.fcpxml` (nur die 2D-Videos).
+   Statistik-Einblendungen und `<Titel> 1 Marker setzen.fcpxml` (nur die 2D-Videos).
    Abbrechen und erneut starten ist jederzeit möglich – fertige Schritte werden übersprungen.
-8. **Marker setzen in Resolve:** `<Titel> Marker setzen.fcpxml` importieren (Start-Timecode
+8. **Marker setzen in Resolve:** `<Titel> 1 Marker setzen.fcpxml` importieren (Start-Timecode
    `00:00:00:00`) und Marker setzen – die **Farbe** zählt, der Name ist egal:
 
    | Farbe | Bedeutung |
@@ -54,6 +54,10 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    | rot | Ende eines Achtels |
    | gelb | Korb Heim-Team |
    | blau | Korb Gast-Team |
+
+   Die Timelines in Resolve **nicht umbenennen**: An ihrem Namen erkennt das Tool, ob die EDL aus
+   „1 Marker setzen“ (ungeschnitten) oder „2 Final“ (geschnitten) stammt. Die vom Tool erzeugte
+   `2 Final Kontroll-Marker.edl` gehört nur in die fertige Timeline, **nie** in „1 Marker setzen“.
 
    Jeder Punkte-Eintrag im Spielbericht bekommt einen Marker, also auch **jeder getroffene Freiwurf**.
    Der k-te grüne Marker ist das k-te Achtel; fehlen vorne Achtel, den grünen Marker mit der Nummer
@@ -70,24 +74,24 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    (doppelt erfasst), brauchen keinen Marker. Ein Achtel darf in der nächsten Videodatei enden.
    Danach entstehen die Scoreboard-Overlays – nur für das, was in die fertige Timeline kommt, ein Stück je
    Achtel (`Scoreboard_Achtel_<k>.mov`); bei einem erneuten ② werden nur Stücke neu gerendert, deren Bild
-   sich ändert – und die **fertig geschnittene** `<Titel> Timeline.fcpxml`:
+   sich ändert – und die **fertig geschnittene** `<Titel> 2 Final.fcpxml`:
 
    Intro (Logos, Teamnamen) → Anwurf und 1. Achtel → Statistik des Achtels → Anwurf 2. Achtel → … →
    Statistik des letzten Achtels → Statistik des ganzen Spiels → Achtel-Übersicht (Endstand)
 
    Alles vor dem ersten grünen Marker und zwischen rotem und nächstem grünen Marker ist herausgeschnitten;
    der Schnitt liegt verdeckt unter der Statistik-Einblendung (sie beginnt am roten Marker, das nächste
-   Achtel erscheint genau am grünen Marker). Dazu `<Titel> Marker.edl` in denselben Farben.
+   Achtel erscheint genau am grünen Marker). Dazu `<Titel> 2 Final Kontroll-Marker.edl` in denselben Farben.
    Ohne `achtel.json` kommen Punkte und Fouls der Spieler aus dem Spielbericht, die Spielminuten aus den
    Wechseln (`SUB_IN`/`SUB_OUT`, U12: wer eingewechselt und nicht ausgewechselt wird, spielt das ganze Achtel).
    Fehlen Wechsel im Spielbericht, entfällt die Spalte Minuten.
    Die Einblendungen entstehen in ②; gelöschte oder veraltete werden dort neu erzeugt.
    Intro: Datum (`"date"`) und Wettbewerb (`"event"`, z. B. „U12 Kreisliga“) aus `game.json`, wenn gesetzt.
-10. **Endkontrolle in Resolve:** `<Titel> Timeline.fcpxml` importieren, Marker-EDL als Timeline-Marker
+10. **Endkontrolle in Resolve:** `<Titel> 2 Final.fcpxml` importieren, Marker-EDL als Timeline-Marker
    dazu (Rechtsklick → Timelines → Importieren → Timeline-Marker aus EDL). Passt alles: direkt rendern.
    Sonst Marker in dieser Timeline verschieben/umfärben, als EDL exportieren und ② erneut – die EDL der
-   fertigen Timeline wird an ihrem Namen („<Titel> Final …“) erkannt und richtig zurückgerechnet. Ein
-   Achtel-Beginn, der **früher** liegen soll, geht nur in der Timeline „Marker setzen“ (die Bilder davor
+   fertigen Timeline wird an ihrem Namen („<Titel> 2 Final …“) erkannt und richtig zurückgerechnet. Ein
+   Achtel-Beginn, der **früher** liegen soll, geht nur in der Timeline „1 Marker setzen“ (die Bilder davor
    sind in der fertigen Timeline herausgeschnitten).
 
 **Probeclip…** rendert einen kurzen Ausschnitt mit den aktuellen Kamera-Einstellungen
