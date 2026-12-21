@@ -188,23 +188,49 @@ LAY = cut.layout(G, Pr)
 kf = G.w("overlay_keys.json")
 keys = json.load(open(kf)) if kf.exists() else {}
 style = [list(HOME.items()), list(AWAY.items()), G.font, G.pname, "ovl1"]
-want, total = {}, 0
+want, total, locked = {}, 0, []
 for tl, g0, g1 in LAY["segs"]:
     name = cut.overlay_file(G, LAY, g0)
     want[name] = (g0, g1)
+
+
+def put(tmp, path, name, key):
+    """move the finished temp file into place; on Windows this fails while Resolve has the file open"""
+    try:
+        tmp.replace(path)
+    except PermissionError:
+        locked.append(name); return
+    keys.pop("~" + name, None); keys[name] = key; json.dump(keys, open(kf, "w"), indent=1)
+
+
 for name, (g0, g1) in want.items():
     t0, n = g0 / FPS, g1 - g0
     key = hashlib.sha256((changes(t0, n) + repr(style) + str(n)).encode()).hexdigest()
     path = G.o(name)
+    tmp = path.with_name(path.stem + "_in_Arbeit.mov")          # an aborted run leaves no half file behind
     if path.exists() and keys.get(name) == key:
         print(f"{name}: unverändert", flush=True); continue
+    if tmp.exists() and keys.get("~" + name) == key:
+        print(f"{name}: schon gerendert, wird nur eingesetzt", flush=True)
+        put(tmp, path, name, key); continue
     print(f"{name}: {n / FPS / 60:.1f} min rendern", flush=True)
-    keys.pop(name, None); json.dump(keys, open(kf, "w"), indent=1)
-    tmp = path.with_name(path.stem + "_in_Arbeit.mov")          # an aborted run leaves no half file behind
-    render(tmp, t0, n); tmp.replace(path); total += n
-    keys[name] = key; json.dump(keys, open(kf, "w"), indent=1)
+    keys.pop(name, None); keys.pop("~" + name, None); json.dump(keys, open(kf, "w"), indent=1)
+    render(tmp, t0, n); total += n
+    keys["~" + name] = key; json.dump(keys, open(kf, "w"), indent=1)
+    put(tmp, path, name, key)
 for old in G.output.glob(f"Scoreboard_{G.pname}_*.mov"):
-    if old.name not in want:
-        old.unlink(); keys.pop(old.name, None); print("entfernt (nicht mehr gebraucht):", old.name)
+    base = old.name.replace("_in_Arbeit", "")
+    if base not in want:
+        try:
+            old.unlink(); keys.pop(base, None); keys.pop("~" + base, None)
+            print("entfernt (nicht mehr gebraucht):", old.name)
+        except PermissionError:
+            print("nicht mehr gebraucht, aber gesperrt (in Resolve geöffnet?):", old.name)
 json.dump(keys, open(kf, "w"), indent=1)
+if locked:
+    print(f"FEHLER: {', '.join(locked)} ist in einem anderen Programm geöffnet (vermutlich DaVinci Resolve) "
+          f"und kann nicht ersetzt werden.\n  Resolve schließen (oder ein anderes Projekt öffnen) und ② erneut "
+          f"starten - fertig Gerendertes ({len(locked)} Datei(en) *_in_Arbeit.mov) wird dann nur eingesetzt, "
+          f"nicht neu gerendert.", flush=True)
+    sys.exit(1)
 print(f"fertig: {total / FPS / 60:.1f} min gerendert")
