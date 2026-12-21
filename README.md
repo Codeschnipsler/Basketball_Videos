@@ -64,12 +64,23 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    (vertauschte Einträge am Anschreibetisch werden so korrigiert). Im Log: Körbe je Achtel, Warnungen
    bei abweichender Anzahl. Fehlt ein Marker, wird der Korb anhand der Spieluhr dazwischen geschätzt
    (Name beginnt mit **PRÜFEN**); übrige Marker werden **rosa**. Einträge, die den Spielstand nicht ändern
-   (doppelt erfasst), brauchen keinen Marker. Danach entstehen Scoreboard-Overlays,
-   `<Titel> Timeline.fcpxml` (Videos + Overlays + Statistik) und `<Titel> Marker.edl` in denselben Farben.
-10. **Endkontrolle und Schnitt in Resolve:** neue Timeline importieren, Marker-EDL als Timeline-Marker
-   dazu (Rechtsklick → Timelines → Importieren → Timeline-Marker aus EDL). Stimmt etwas nicht: Marker
-   verschieben/umfärben, **vor dem Schneiden** als EDL exportieren und ② erneut – nur geänderte Overlays
-   werden neu gerendert. Danach Pausen herausschneiden und exportieren.
+   (doppelt erfasst), brauchen keinen Marker. Ein Achtel darf in der nächsten Videodatei enden.
+   Danach entstehen die Scoreboard-Overlays und die **fertig geschnittene** `<Titel> Timeline.fcpxml`:
+
+   Intro (Logos, Teamnamen) → Anwurf und 1. Achtel → Statistik des Achtels → Anwurf 2. Achtel → … →
+   Statistik des letzten Achtels → Statistik des ganzen Spiels → Achtel-Übersicht (Endstand)
+
+   Alles vor dem ersten grünen Marker und zwischen rotem und nächstem grünen Marker ist herausgeschnitten;
+   der Schnitt liegt verdeckt unter der Statistik-Einblendung (sie beginnt am roten Marker, das nächste
+   Achtel erscheint genau am grünen Marker). Dazu `<Titel> Marker.edl` in denselben Farben.
+   Ohne `achtel.json` zeigen die Statistik-Karten nur den Spielstand (keine Spieler).
+   Intro: Datum (`"date"`) und Wettbewerb (`"event"`, z. B. „U12 Kreisliga“) aus `game.json`, wenn gesetzt.
+10. **Endkontrolle in Resolve:** `<Titel> Timeline.fcpxml` importieren, Marker-EDL als Timeline-Marker
+   dazu (Rechtsklick → Timelines → Importieren → Timeline-Marker aus EDL). Passt alles: direkt rendern.
+   Sonst Marker in dieser Timeline verschieben/umfärben, als EDL exportieren und ② erneut – die EDL der
+   fertigen Timeline wird an ihrem Namen („<Titel> Final …“) erkannt und richtig zurückgerechnet. Ein
+   Achtel-Beginn, der **früher** liegen soll, geht nur in der Timeline „Marker setzen“ (die Bilder davor
+   sind in der fertigen Timeline herausgeschnitten).
 
 **Probeclip…** rendert einen kurzen Ausschnitt mit den aktuellen Kamera-Einstellungen
 (`work/preview_<Teil>.mp4`), z. B. um den Zoom an einem Fast Break zu prüfen.

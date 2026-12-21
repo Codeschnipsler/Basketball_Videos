@@ -20,10 +20,17 @@ W, H, FPS = 1920, 1080, game.FR
 HOME, AWAY = G.home, G.away
 big, mid, sml = game.font(G, 46, "Bold"), game.font(G, 30, "SemiBold"), game.font(G, 26, "SemiBold")
 
+# all times as seconds on the parts one after another (a period may run on into the next file)
+GS, acc = {}, 0.0
+for q in G.parts:
+    GS[q] = acc - OFFS[q]; acc += G.len2d(q)
 ev = [r for r in csv.DictReader(open(evf, encoding="utf-8-sig"), delimiter=";")]
 for r in ev:
-    r["t"] = float(r["t_src"]); r["period"] = int(r["period"])
+    r["t"] = GS[int(r["video"])] + float(r["t_src"]); r["period"] = int(r["period"])
+ev.sort(key=lambda r: r["t"])
 P = {int(k): v for k, v in json.load(open(perf)).items()}
+for p in P.values():
+    p["start"] += GS[p["video"]]; p["end"] += GS[p.get("end_video", p["video"])]
 
 
 def secs(c):
@@ -62,21 +69,20 @@ def game_clock(per, t):
 
 
 def state(ts):
-    """everything shown at source time ts"""
+    """everything shown at time ts"""
     per = None
     for k, p in sorted(P.items()):
-        if p["video"] == vno and ts >= p["start"] - 20: per = k
-    if per is None:                               # before the first period of this part
-        here = [k for k, p in P.items() if p["video"] == vno] or [k for k, p in P.items() if p["video"] < vno] or list(P)
-        per = min(here) if any(P[k]["video"] == vno for k in here) else max(here)
+        if ts >= p["start"] - 20: per = k
+    if per is None:
+        per = min(P)
     p = P[per]
-    sh, sa = p.get("score_start", [0, 0]) if ts >= p["start"] - 20 else (0, 0)
-    for r in ev:
-        rv = int(r["video"])
-        if rv < vno or (rv == vno and r["t"] <= ts):
-            if "score_start" in p and ts >= p["start"] - 20 and r["period"] < per:
-                continue                          # score at the period start includes periods not recorded
-            sh, sa = int(r["score_home"]), int(r["score_away"])
+    sh = sa = 0
+    for r in ev:                                  # latest basket so far
+        if r["t"] <= ts: sh, sa = int(r["score_home"]), int(r["score_away"])
+    if "score_start" in p and ts >= p["start"] - 20:      # periods not recorded count too
+        sh, sa = p["score_start"]
+        for r in ev:
+            if r["period"] == per and r["t"] <= ts: sh, sa = int(r["score_home"]), int(r["score_away"])
     if ts < p["start"]:
         clock = game.clock_str(L)
     elif ts > p["end"] and not p.get("end_estimated"):
@@ -85,7 +91,7 @@ def state(ts):
         c = math.ceil(game_clock(per, ts) - 1e-6); clock = f"{c // 60}:{c % 60:02d}"
     pop = None
     for r in ev:
-        if r["t"] <= ts < r["t"] + 6 and r["video"] == str(vno):
+        if r["t"] <= ts < r["t"] + 6:
             pop = r
     return (per, sh, sa, clock, None if pop is None else (pop["team"], pop["event"], (pop.get("note") or "").strip() or pop["player"], pop["t_src"]))
 
@@ -149,7 +155,7 @@ print(f"{n} frames -> {out}", flush=True)
 enc = subprocess.Popen(game.prores_cmd(out), stdin=subprocess.PIPE)
 last, buf = None, None
 for i in range(n):
-    ts = OFFS[vno] + t_from + i / FPS
+    ts = GS[vno] + OFFS[vno] + t_from + i / FPS
     st = state(ts)
     if st != last:
         buf = draw(st).tobytes(); last = st

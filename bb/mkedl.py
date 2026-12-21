@@ -1,11 +1,11 @@
-"""Timeline markers as EDL for Resolve (Timeline > Import > Timeline Markers from EDL), in the
-colours of the marker check, so the EDL can be exported again after a correction and read in with
+"""Timeline markers as EDL for Resolve (Timeline > Import > Timeline Markers from EDL) for the
+finished, cut timeline (positions from cut.py), in the colours of the marker check, so the EDL can be exported again after a correction and read in with
 markimport.py: green/red = period start/end, yellow/blue = basket home/away (names start with PRÜFEN
 where the basket had no marker), pink = leftover markers, purple = estimated period end (ignored).
 Usage: python mkedl.py GAME [--events CSV] [--periods JSON] [--out EDL]
 Default: work/events_sync.csv + work/periods.json -> output/<title> Marker.edl"""
 import sys, csv, json
-import game, edlmarks
+import game, edlmarks, cut
 
 argv = sys.argv[1:]
 evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out")
@@ -14,10 +14,6 @@ evf = evf or G.w("events_sync.csv"); perf = perf or G.w("periods.json")
 out = out or G.o(f"{G.title} Marker.edl")
 C = edlmarks.colours(G)
 FR = game.FR
-N = {p: G.frames(p) for p in G.parts}
-START, acc = {}, 0
-for p in G.parts:
-    START[p] = acc; acc += N[p]
 OFFS = G.OFFS
 
 
@@ -32,33 +28,33 @@ ev = list(csv.DictReader(open(evf, encoding="utf-8-sig"), delimiter=";"))
 P = {int(k): v for k, v in json.load(open(perf)).items()}
 xf = G.w("extra_marks.json")
 extra = json.load(open(xf, encoding="utf-8")) if xf.exists() else []
-marks = []
-for part in G.parts:
-    lim = N[part] / FR
-    for k, p in sorted(P.items()):
-        if p["video"] != part: continue
-        s2, e2 = p["start"] - OFFS[part], p["end"] - OFFS[part]
-        if 0 <= s2 < lim: marks.append((part, s2, C["start"], f"{k}. {G.pname} Beginn"))
-        if 0 < e2 < lim:
-            if p.get("end_estimated"):
-                marks.append((part, e2, "Purple", f"{k}. {G.pname} Ende geschätzt - rot färben, wenn es stimmt"))
-            else:
-                marks.append((part, e2, C["end"], f"{k}. {G.pname} Ende"))
-    for r in ev:
-        if int(r["video"]) != part: continue
-        tt = float(r["t_2d"])
-        if 0 <= tt < lim:
-            col = C["home"] if r["team"] == G.home.short else C["away"]
-            marks.append((part, tt, col, ("PRÜFEN - " if r["source"] == "fehlt" else "") +
-                          f"{r['team']} {r['event']} {r['score_home']}:{r['score_away']} {r['player'].strip()} "
-                          f"({r['period']}. {G.pname} {r['clock']})"))
-    for x in extra:
-        if int(x["video"]) == part:
-            marks.append((part, x["t_src"] - OFFS[part], "Pink", f"übrig ({x['why']}) - wird ignoriert"))
-marks.sort(key=lambda m: START[m[0]] + m[1] * FR)
-L = [f"TITLE: {G.title} Marker", "FCM: NON-DROP FRAME", ""]
-for i, (part, tt, col, txt) in enumerate(marks, 1):
-    f = START[part] + round(tt * FR)
+LAY = cut.layout(G, P)
+S = LAY["S"]
+marks = []                                         # (timeline frame, colour, text)
+
+
+def add(part, ts, col, txt):
+    tl = cut.g2tl(LAY, cut.gframe(G, S, part, ts))
+    if tl is not None: marks.append((tl, col, txt))
+
+
+for k, p in sorted(P.items()):
+    add(p["video"], p["start"], C["start"], f"{k}. {G.pname} Beginn")
+    ev_ = p.get("end_video", p["video"])
+    if p.get("end_estimated"):
+        add(ev_, p["end"], "Purple", f"{k}. {G.pname} Ende geschätzt - rot färben, wenn es stimmt")
+    else:
+        add(ev_, p["end"], C["end"], f"{k}. {G.pname} Ende")
+for r in ev:
+    col = C["home"] if r["team"] == G.home.short else C["away"]
+    add(int(r["video"]), float(r["t_src"]), col, ("PRÜFEN - " if r["source"] == "fehlt" else "") +
+        f"{r['team']} {r['event']} {r['score_home']}:{r['score_away']} {r['player'].strip()} "
+        f"({r['period']}. {G.pname} {r['clock']})")
+for x in extra:
+    add(int(x["video"]), float(x["t_src"]), "Pink", f"übrig ({x['why']}) - wird ignoriert")
+marks.sort(key=lambda m: m[0])
+L = [f"TITLE: {cut.title(G)} Marker", "FCM: NON-DROP FRAME", ""]
+for i, (f, col, txt) in enumerate(marks, 1):
     L.append(f"{i:03d}  001      V     C        {tc(f)} {tc(f + 1)} {tc(f)} {tc(f + 1)}  ")
     L.append(f" |C:ResolveColor{col} |M:{txt} |D:1")
     L.append("")

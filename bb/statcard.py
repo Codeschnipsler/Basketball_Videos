@@ -1,7 +1,7 @@
 """10 s insert after a period: stinger in -> "in diesem Achtel" card -> stinger out.
 Stats are for that period only (not cumulative), shown for the own team (game.json "own").
 ProRes 4444 with alpha.
-Usage: python statcard.py GAME PERIOD [--out MOV] [--still PNG]
+Usage: python statcard.py GAME PERIOD [--out MOV] [--still PNG]     (PERIOD 0 = the whole game)
 Reads achtel.json {"score": {"1": [home, away]}, "players": {"1": [[no, "m:ss", pts], ...]}}
 (score is computed from pbp.csv if missing; players may carry a 4th field: name) and pbp.csv;
 names come from the squad derived from the game report (game.Game.kader)
@@ -14,7 +14,7 @@ import game
 argv = sys.argv[1:]
 still = game.arg(argv, "--still"); out = game.arg(argv, "--out")
 G = game.load(argv[0]); per = int(argv[1])
-out = out or G.o(f"Statistik/Statistik_{G.pname}_{per}.mov")
+out = out or G.o("Statistik/Statistik_Spiel.mov" if per == 0 else f"Statistik/Statistik_{G.pname}_{per}.mov")
 W, H, NF = 1920, 1080, 300
 BLUE, DBLUE, WHITE = G.theme["primary"], G.theme["dark"], (255, 255, 255)
 NAME = G.pname.upper()
@@ -29,13 +29,26 @@ f_tag, f_title, f_score, f_no, f_name, f_val, f_unit, f_foot = (font(30), font(5
 
 A = G.achtel_data()
 roster = G.read_roster()
-sh, sa = A["score"][str(per)]
+pers = [str(k) for k in range(1, G.nper + 1)] if per == 0 else [str(per)]
+sh = sum(A["score"].get(k, [0, 0])[0] for k in pers); sa = sum(A["score"].get(k, [0, 0])[1] for k in pers)
 fouls = {}
 if G.pbp.exists():
     for r in G.read_pbp():
-        if r["period"] == str(per) and r["team"] == G.own.short and r["event"] == "FOUL":
+        if r["period"] in pers and r["team"] == G.own.short and r["event"] == "FOUL":
             no = r["player"].split()[0].lstrip("#"); fouls[no] = fouls.get(no, 0) + 1
-players = A["players"].get(str(per), [])
+
+
+def msec(m):
+    a, b = str(m).split(":") if ":" in str(m) else (m, 0); return int(a) * 60 + int(b)
+
+
+tot = {}
+for k in pers:
+    for p in A["players"].get(k, []):
+        q = tot.setdefault(str(p[0]), [str(p[0]), 0, 0])
+        q[1] += msec(p[1]); q[2] += int(p[2])
+players = [[no, f"{m // 60}:{m % 60:02d}", pts] for no, m, pts in tot.values()]
+TAG, HEAD = (f"IM GANZEN SPIEL", "STATISTIK") if per == 0 else (f"IN DIESEM {NAME}", f"{per}. {NAME}")
 
 
 def logo(path, h):
@@ -62,21 +75,30 @@ BG = Image.alpha_composite(Image.new("RGBA", (W, H), (10, 18, 34, 255)), BG)
 
 def card(row_alpha):
     im = BG.copy(); d = ImageDraw.Draw(im)
-    d.text((W / 2, 70), f"IN DIESEM {NAME}", font=f_tag, fill=(160, 190, 230), anchor="mm")
-    d.text((W / 2, 125), f"{per}. {NAME}", font=f_title, fill=WHITE, anchor="mm")
+    d.text((W / 2, 70), TAG, font=f_tag, fill=(160, 190, 230), anchor="mm")
+    d.text((W / 2, 125), HEAD, font=f_title, fill=WHITE, anchor="mm")
     cy = 255
     tw = d.textlength(G.home.name, font=f_name)
-    d.text((W // 2 - 190, cy), G.home.name, font=f_name, fill=WHITE, anchor="rm")
-    d.text((W // 2 + 190, cy), G.away.name, font=f_name, fill=WHITE, anchor="lm")
-    im.alpha_composite(LH, (int(W // 2 - 220 - tw - LH.width), cy - 60))
-    im.alpha_composite(LA, (int(W // 2 + 220 + d.textlength(G.away.name, font=f_name)), cy - 60))
+    hw = max(190, d.textlength(f"{sh} : {sa}", font=f_score) / 2 + 40)
+    d.text((W // 2 - hw, cy), G.home.name, font=f_name, fill=WHITE, anchor="rm")
+    d.text((W // 2 + hw, cy), G.away.name, font=f_name, fill=WHITE, anchor="lm")
+    im.alpha_composite(LH, (int(W // 2 - hw - 30 - tw - LH.width), cy - 60))
+    im.alpha_composite(LA, (int(W // 2 + hw + 30 + d.textlength(G.away.name, font=f_name)), cy - 60))
     d.text((W / 2, cy), f"{sh} : {sa}", font=f_score, fill=WHITE, anchor="mm")
     # player rows: own line-up of this period
-    x0, x1, y0, rh = 260, W - 260, 400, 128
-    for i, (no, mins, pts) in enumerate((p[0], p[1], p[2]) for p in sorted(players, key=lambda p: -p[2])):
+    rows = sorted(players, key=lambda p: -p[2])
+    two = len(rows) > 6                           # many players (whole game): two columns
+    rh, gap, y0 = (128, 18, 400) if len(rows) <= 4 else (92, 12, 350)
+    per_col = (len(rows) + 1) // 2 if two else len(rows)
+    for i, (no, mins, pts) in enumerate((p[0], p[1], p[2]) for p in rows):
         a = row_alpha(i)
         if a <= 0: continue
-        y = y0 + i * (rh + 18)
+        if two:
+            col, r_ = divmod(i, per_col)
+            x0 = 90 + col * 885; x1 = x0 + 855
+        else:
+            r_, x0, x1 = i, 260, W - 260
+        y = y0 + r_ * (rh + gap)
         L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g = ImageDraw.Draw(L)
         g.rounded_rectangle((x0, y, x1, y + rh), 18, fill=(255, 255, 255, 235))
         g.rounded_rectangle((x0, y, x0 + 130, y + rh), 18, fill=BLUE + (255,))
@@ -89,9 +111,9 @@ def card(row_alpha):
                 (str(pts), "Punkt" if pts == 1 else "Punkte"),
                 (str(nf), "Foul" if nf == 1 else "Fouls")]
         for j, (v, u) in enumerate(vals):
-            cx = x0 + 760 + j * 230
-            g.text((cx, y + 52), v, font=f_val, fill=DBLUE if v != "0" else (150, 165, 185), anchor="mm")
-            g.text((cx, y + 98), u, font=f_unit, fill=(90, 110, 140), anchor="mm")
+            cx = (x0 + 470 + j * 150) if two else (x0 + 760 + j * 230)
+            g.text((cx, y + rh * 0.4), v, font=f_val, fill=DBLUE if v != "0" else (150, 165, 185), anchor="mm")
+            g.text((cx, y + rh * 0.77), u, font=f_unit, fill=(90, 110, 140), anchor="mm")
         if a < 1: L.putalpha(L.getchannel("A").point(lambda v: int(v * a)))
         im.alpha_composite(L)
     d.text((W / 2, H - 36), G.footer, font=f_foot, fill=(120, 140, 170), anchor="mm")

@@ -26,6 +26,11 @@ def where(part, ts):
     return f"Teil {part} {int((ts - G.OFFS[part]) // 60):02d}:{(ts - G.OFFS[part]) % 60:04.1f}"
 
 
+def fromg(g):                                     # timeline position -> (part, source seconds)
+    part = max(p for p in G.parts if g >= gt(p, G.OFFS[p]) or p == min(G.parts))
+    return part, round(g - gt(part, G.OFFS[part]) + G.OFFS[part], 2)
+
+
 def gt(part, ts):                                 # position on the timeline (parts one after another)
     return sum(LEN[p] for p in G.parts if p < part) + ts - G.OFFS[part]
 
@@ -74,7 +79,7 @@ starts = [m for m in marks if m["col"] == C["start"]]
 ends = [m for m in marks if m["col"] == C["end"]]
 if not starts:
     sys.exit(f"Keine {C['start']}-farbigen Marker ({G.pname} Beginn) in {edl}")
-P, k, warn = {}, 0, []
+P, PG, k, warn = {}, {}, 0, []
 for i, s in enumerate(starts):
     m = re.match(r"\s*(\d+)", s["name"])
     k = int(m.group(1)) if m else k + 1
@@ -88,19 +93,17 @@ for i, s in enumerate(starts):
         if len(e) > 1:
             warn.append(f"{k}. {G.pname}: {len(e)} Ende-Marker - der letzte gilt")
         e = e[-1]
-        if e["part"] != s["part"]:
-            warn.append(f"{k}. {G.pname}: Ende liegt in Teil {e['part']}, Beginn in Teil {s['part']} - "
-                        f"Ende = Ende von Teil {s['part']}")
-            p["end"] = G.OFFS[s["part"]] + LEN[s["part"]]; p["end_estimated"] = True
-        else:
-            p["end"] = e["t"]
+        p["end"] = e["t"]
+        if e["part"] != s["part"]:                 # period runs on in the next video file
+            p["end_video"] = e["part"]
+        GE = e["g"]
     else:
-        nx = starts[i + 1] if i + 1 < len(starts) else None
-        p["end"] = min(s["t"] + L * 2, nx["t"] - 30 if nx and nx["part"] == s["part"] else 1e12,
-                       G.OFFS[s["part"]] + LEN[s["part"]])
-        p["end_estimated"] = True
+        GE = min(s["g"] + L * 2, nxt - 30, sum(LEN.values()))
+        part, ts = fromg(GE)
+        p["end"] = ts; p["end_estimated"] = True
+        if part != s["part"]: p["end_video"] = part
         warn.append(f"{k}. {G.pname}: kein Ende-Marker - Ende geschätzt")
-    P[k] = p
+    P[k] = p; PG[k] = (s["g"], GE)
 for x in ends:
     if not any(s["g"] < x["g"] for s in starts):
         warn.append(f"Ende-Marker {where(x['part'], x['t'])} vor dem ersten Beginn - ignoriert")
@@ -122,9 +125,8 @@ extra, out, swaps = [], [], []
 for team, ck in ((HOME, "home"), (AWAY, "away")):
     for m in [m for m in marks if m["col"] == C[ck]]:
         best = None
-        for kk, p in P.items():
-            if p["video"] != m["part"]: continue
-            d = max(p["start"] - m["t"], m["t"] - p["end"], 0)
+        for kk, (a, b) in PG.items():
+            d = max(a - m["g"], m["g"] - b, 0)
             if best is None or d < best[0]: best = (d, kk)
         if best is None or best[0] > 60:
             extra.append(dict(m, why="außerhalb der Achtel")); continue
@@ -140,24 +142,26 @@ for kk, p in sorted(P.items()):
             warn.append(f"{kk}. {G.pname} {team}: {len(mk)} Marker, {len(ev)} Punkte-Einträge im Spielbericht"
                         + (" - übrige Marker rosa" if len(mk) > len(ev) else
                            " - fehlende Körbe geschätzt (Name beginnt mit PRÜFEN)"))
-        model = [p["start"] + (L - game.secs(r["clock_remaining"])) / L * (p["end"] - p["start"]) for r in ev]
-        hit = align(model, [m["t"] for m in mk])
+        a, b = PG[kk]
+        model = [a + (L - game.secs(r["clock_remaining"])) / L * (b - a) for r in ev]
+        hit = align(model, [m["g"] for m in mk])
         for j, m in enumerate(mk):
             if j not in hit:
                 extra.append(dict(m, why=f"überzählig {team}"))
-        last = p["start"]
+        last = a
         for i, r in enumerate(ev):
             if hit[i] is not None:
-                t, src = mk[hit[i]]["t"], "marker"
+                t, src = mk[hit[i]]["g"], "marker"
             else:                                   # no marker: between the neighbours, by the game clock
-                nxt = next((mk[hit[q]]["t"] for q in range(i + 1, len(ev)) if hit[q] is not None), p["end"])
+                nxt = next((mk[hit[q]]["g"] for q in range(i + 1, len(ev)) if hit[q] is not None), b)
                 t, src = min(max(model[i], last + 1.0), max(nxt - 1.0, last + 1.0)), "fehlt"
             last = t
-            out.append(dict(video=p["video"], t_src=round(t, 1), t_2d=round(t - G.OFFS[p["video"]], 1),
+            part, ts = fromg(t)
+            out.append(dict(video=part, t_src=round(ts, 1), t_2d=round(ts - G.OFFS[part], 1), g=t,
                             source=src, period=kk, clock=r["clock_remaining"], team=team, event=r["event"],
                             player=r["player"], score_home=0, score_away=0,
                             note=NOTES.get(f"{r['score_home']}:{r['score_away']}", ""), _r=r))
-    order = [o["_r"] for o in sorted((o for o in out if o["period"] == kk), key=lambda o: o["t_src"])]
+    order = [o["_r"] for o in sorted((o for o in out if o["period"] == kk), key=lambda o: o["g"])]
     report = [r for r in scoring if int(r["period"]) == kk]
     if [r["team"] for r in order] != [r["team"] for r in report]:
         swaps.append(kk)
@@ -169,7 +173,7 @@ for kk in range(1, G.nper + 1):
     if kk in P:
         P[kk]["score_start"] = [sh, sa]
     evs = [r for r in scoring if int(r["period"]) == kk]
-    evs.sort(key=lambda r: pos[id(r)]["t_src"] if id(r) in pos else 0)
+    evs.sort(key=lambda r: pos[id(r)]["g"] if id(r) in pos else 0)
     for r in evs:
         if r["team"] == HOME: sh += r["pts"]
         else: sa += r["pts"]
@@ -178,8 +182,8 @@ for kk in range(1, G.nper + 1):
 last = scoring[-1] if scoring else None
 if last and (sh, sa) != (int(last["score_home"]), int(last["score_away"])):
     warn.append(f"Endstand aus den Punkte-Einträgen {sh}:{sa}, im Spielbericht {last['score_home']}:{last['score_away']}")
-out.sort(key=lambda o: (o["video"], o["t_src"]))
-for o in out: o.pop("_r")
+out.sort(key=lambda o: o["g"])
+for o in out: o.pop("_r"); o.pop("g")
 
 fields = ["video", "t_src", "t_2d", "source", "period", "clock", "team", "event", "player", "score_home", "score_away", "note"]
 
@@ -200,11 +204,12 @@ G.write_kader()
 
 for kk, p in sorted(P.items()):
     n = {t: sum(1 for o in out if o["period"] == kk and o["team"] == t) for t in (HOME, AWAY)}
-    print(f"  {kk}. {G.pname}: {where(p['video'], p['start'])} -> {(p['end'] - G.OFFS[p['video']]) / 60:5.2f} min "
-          f"({(p['end'] - p['start']) / 60:.1f} min{', Ende geschätzt' if p.get('end_estimated') else ''})  "
+    ln = (PG[kk][1] - PG[kk][0])
+    print(f"  {kk}. {G.pname}: {where(p['video'], p['start'])} -> {where(p.get('end_video', p['video']), p['end'])} "
+          f"({ln / 60:.1f} min{', Ende geschätzt' if p.get('end_estimated') else ''})  "
           f"Körbe {HOME} {n[HOME]}, {AWAY} {n[AWAY]}")
-    if not p.get("end_estimated") and not 0.6 * L < p["end"] - p["start"] < 3.5 * L:
-        warn.append(f"{kk}. {G.pname}: ungewöhnliche Länge {(p['end'] - p['start']) / 60:.1f} min - Marker prüfen")
+    if not p.get("end_estimated") and not 0.6 * L < ln < 3.5 * L:
+        warn.append(f"{kk}. {G.pname}: ungewöhnliche Länge {ln / 60:.1f} min - Marker prüfen")
 miss = [k for k in range(1, G.nper + 1) if k not in P]
 if miss:
     print(f"  nicht aufgenommen: {G.pname} {miss} (Spielstand und Statistik zählen sie trotzdem mit)")

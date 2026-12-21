@@ -1,25 +1,23 @@
-"""Build an FCPXML timeline for DaVinci Resolve: V1 = all parts, V2 = scoreboard overlays,
-V3 = stats inserts (at each period end). The markers come separately as EDL (mkedl.py) - with colours.
-Usage: python fcpxml.py GAME [--events CSV] [--periods JSON] [--out FCPXML] [--videos-only]
-  --videos-only: only the 2D videos (for setting the markers)
-Media are referenced in the output folder: Spiel_Teil<p>_2D.mp4, Scoreboard_Teil<p>.mov,
-Statistik/Statistik_<Name>_<k>.mov, Statistik/Endstand.mov"""
-import sys, csv, json
+"""Build an FCPXML timeline for DaVinci Resolve.
+  default: the finished, already cut timeline (cut.py): intro card -> periods (without the time
+           before the tip-off and the pauses) with the scoreboard overlay, stats card after every
+           period (hides the cut), stats of the whole game and the period overview at the end
+  --videos-only: all 2D videos one after another, uncut (for setting the markers)
+The markers come separately as EDL (mkedl.py), with colours.
+Usage: python fcpxml.py GAME [--periods JSON] [--out FCPXML] [--videos-only]
+Media in the output folder: Spiel_Teil<p>_2D.mp4, Scoreboard_Teil<p>.mov, Statistik/*.mov"""
+import sys, json
 from urllib.parse import quote
 from xml.sax.saxutils import quoteattr
-import game
+import game, cut
 
 argv = sys.argv[1:]
-evf = game.arg(argv, "--events"); perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out")
+perf = game.arg(argv, "--periods"); out = game.arg(argv, "--out"); game.arg(argv, "--events")
 vonly = "--videos-only" in argv
 G = game.load(argv[0])
-evf = evf or G.w("events_sync.csv"); perf = perf or G.w("periods.json")
+perf = perf or G.w("periods.json")
 out = out or G.o(f"{G.title} Timeline.fcpxml")
 D = G.output.as_posix().rstrip("/") + "/"
-FR = game.FR
-OFFS = G.OFFS
-N = {p: G.frames(p) for p in G.parts}          # frames usable per part
-LAST = max(G.parts)
 
 
 def t(frames):
@@ -27,60 +25,75 @@ def t(frames):
 
 
 def have(name):
-    """only media that exist go into the timeline (overlays come after the check, stats need achtel.json)"""
-    return (G.output / name).exists() and (not vonly or name.startswith("Spiel_"))
-
-
-def statname(k):
-    return "Statistik/Endstand.mov" if k == 0 else f"Statistik/Statistik_{G.pname}_{k}.mov"
+    return (G.output / name).exists()
 
 
 def url(name):
     return "file:///" + quote((D + name).lstrip("/"), safe="/:")
 
 
-ev = [] if vonly else list(csv.DictReader(open(evf, encoding="utf-8-sig"), delimiter=";"))
-P = {} if vonly else {int(k): v for k, v in json.load(open(perf)).items()}
+N, S, TOT = cut.starts(G)
 sc = [r for r in G.read_pbp() if r["event"] in game.POINTS] if G.pbp.exists() else []
 sh, sa = (sc[-1]["score_home"], sc[-1]["score_away"]) if sc else (0, 0)       # final score from the report
+if vonly:
+    L = dict(segs=[(S[p], S[p], S[p] + N[p]) for p in G.parts], gaps=[], cards=[], total=TOT)
+    name = f"{G.title} Marker setzen"
+else:
+    L = cut.layout(G, {int(k): v for k, v in json.load(open(perf)).items()})
+    name = f"{cut.title(G)} {sh}:{sa}"
 
 x = ['<?xml version="1.0" encoding="UTF-8"?>', "<!DOCTYPE fcpxml>", '<fcpxml version="1.10">', "<resources>",
      '<format id="r0" name="FFVideoFormat1080p2997" frameDuration="1001/30000s" width="1920" height="1080"/>']
 for part in G.parts:
-    for rid, name, aud in ((f"v{part}", f"Spiel_Teil{part}_2D.mp4", True), (f"o{part}", f"Scoreboard_Teil{part}.mov", False)):
-        if not aud and not have(name): continue
+    for rid, nm, aud in ((f"v{part}", f"Spiel_Teil{part}_2D.mp4", True), (f"o{part}", f"Scoreboard_Teil{part}.mov", False)):
+        if not aud and (vonly or not have(nm)): continue
         a = ' hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"' if aud else ' hasAudio="0"'
-        x.append(f'<asset id="{rid}" name={quoteattr(name.rsplit(".", 1)[0])} start="0s" duration="{t(N[part])}" '
-                 f'hasVideo="1" format="r0"{a}><media-rep kind="original-media" src={quoteattr(url(name))}/></asset>')
-SN = 300                                   # stats insert: 10 s
-for k in [k for k in list(range(1, G.nper + 1)) if have(statname(k))]:
-    x.append(f'<asset id="s{k}" name="Statistik_{G.pname}_{k}" start="0s" duration="{t(SN)}" hasVideo="1" format="r0" hasAudio="0">'
-             f'<media-rep kind="original-media" src={quoteattr(url(f"Statistik/Statistik_{G.pname}_{k}.mov"))}/></asset>')
-if have(statname(0)): x.append(f'<asset id="s0" name="Endstand" start="0s" duration="{t(SN)}" hasVideo="1" format="r0" hasAudio="0">'
-         f'<media-rep kind="original-media" src={quoteattr(url("Statistik/Endstand.mov"))}/></asset>')
+        x.append(f'<asset id="{rid}" name={quoteattr(nm.rsplit(".", 1)[0])} start="0s" duration="{t(N[part])}" '
+                 f'hasVideo="1" format="r0"{a}><media-rep kind="original-media" src={quoteattr(url(nm))}/></asset>')
+cards = [c for c in L["cards"] if have(cut.card_file(G, c[2], c[3]))]
+missing = [cut.card_file(G, c[2], c[3]) for c in L["cards"] if c not in cards]
+for i, (tl, n, kind, k) in enumerate(cards):
+    f = cut.card_file(G, kind, k)
+    x.append(f'<asset id="c{i}" name={quoteattr(f.rsplit("/", 1)[-1][:-4])} start="0s" duration="{t(n)}" hasVideo="1" '
+             f'format="r0" hasAudio="0"><media-rep kind="original-media" src={quoteattr(url(f))}/></asset>')
 x.append("</resources>")
-tail = [k for k, p in P.items() if p["video"] == LAST and (p.get("end_estimated") or round((p["end"] - OFFS[LAST]) * FR) + SN > N[LAST])]
-after = [k for k in sorted(tail) + [0] if have(statname(k))]
-total = sum(N.values()) + SN * len(after)
-x += ['<library>', f'<event name={quoteattr(G.own.name)}>', f'<project name={quoteattr(f"{G.title} Marker setzen" if vonly else f"{G.title} {sh}:{sa}")}>',
-      f'<sequence format="r0" duration="{t(total)}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">',
+
+# spine: video clips (split at the part boundaries) and gaps, each with its connected clips
+spine = []                                        # [tl, n, kind, part, src_frame]
+for tl, g0, g1 in L["segs"]:
+    g = g0
+    while g < g1:
+        part = max(p for p in G.parts if g >= S[p])
+        e = min(g1, S[part] + N[part])
+        spine.append([tl + g - g0, e - g, "clip", part, g - S[part]]); g = e
+for tl, n in L["gaps"]:
+    spine.append([tl, n, "gap", None, 0])
+spine.sort()
+kids = {i: [] for i in range(len(spine))}
+for i, (tl, n, kind, part, src) in enumerate(spine):
+    if kind == "clip" and have(f"Scoreboard_Teil{part}.mov") and not vonly:
+        kids[i].append(f'<asset-clip ref="o{part}" lane="1" offset="{t(src)}" start="{t(src)}" duration="{t(n)}" '
+                       f'name="Scoreboard {part}" format="r0"/>')
+for j, (tl, n, kind, k) in enumerate(cards):
+    i = max((i for i, s in enumerate(spine) if s[0] <= tl), default=0)
+    s = spine[i]
+    lane = 2 + (kind in ("game", "end")) + (kind == "end")      # end sequence: later cards on top
+    kids[i].append(f'<asset-clip ref="c{j}" lane="{lane}" offset="{t(s[4] + tl - s[0])}" start="0s" duration="{t(n)}" '
+                   f'name={quoteattr(cut.card_name(G, kind, k))} format="r0"/>')
+
+x += ['<library>', f'<event name={quoteattr(G.own.name)}>', f'<project name={quoteattr(name)}>',
+      f'<sequence format="r0" duration="{t(L["total"])}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">',
       "<spine>"]
-offset = 0
-for part in G.parts:
-    x.append(f'<asset-clip ref="v{part}" offset="{t(offset)}" start="0s" duration="{t(N[part])}" '
-             f'name="Teil {part}" format="r0" tcFormat="NDF" audioRole="dialogue">')
-    if have(f"Scoreboard_Teil{part}.mov"): x.append(f'<asset-clip ref="o{part}" lane="1" offset="0s" start="0s" duration="{t(N[part])}" name="Scoreboard {part}" format="r0"/>')
-    for k, p in sorted(P.items()):            # stats insert at each period end (in the pause)
-        if p["video"] != part: continue
-        f0 = round((p["end"] - OFFS[part]) * FR)
-        if k in tail or not have(statname(k)): continue   # video ends before the period does -> after the video
-        x.append(f'<asset-clip ref="s{k}" lane="2" offset="{t(f0)}" start="0s" duration="{t(SN)}" name="Statistik {k}. {G.pname}" format="r0"/>')
-    x.append("</asset-clip>")
-    offset += N[part]
-for k in after:                             # after the last frame: stats of the last period(s), then the end card
-    x.append(f'<asset-clip ref="s{k}" offset="{t(offset)}" start="0s" duration="{t(SN)}" '
-             f'name={quoteattr("Endstand" if k == 0 else f"Statistik {k}. {G.pname}")} format="r0"/>')
-    offset += SN
+for i, (tl, n, kind, part, src) in enumerate(spine):
+    if kind == "gap":
+        x.append(f'<gap name="Gap" offset="{t(tl)}" start="0s" duration="{t(n)}">')
+        x += kids[i]; x.append("</gap>")
+    else:
+        x.append(f'<asset-clip ref="v{part}" offset="{t(tl)}" start="{t(src)}" duration="{t(n)}" '
+                 f'name="Teil {part}" format="r0" tcFormat="NDF" audioRole="dialogue">')
+        x += kids[i]; x.append("</asset-clip>")
 x += ["</spine>", "</sequence>", "</project>", "</event>", "</library>", "</fcpxml>"]
 open(out, "w", encoding="utf-8").write("\n".join(x))
-print("written", out)
+print(f"{name}: {L['total'] / game.FR / 60:.1f} min ({len(spine)} Clips, {len(cards)} Einblendungen) -> {out}")
+for m in missing:
+    print("  fehlt (nicht in der Timeline):", m)
