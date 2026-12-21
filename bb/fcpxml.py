@@ -65,16 +65,7 @@ for i, (tl, n, kind, k) in enumerate(cards):
 x.append("</resources>")
 
 # spine: video clips (split at the part boundaries) and gaps, each with its connected clips
-spine = []                                        # [tl, n, kind, part, src_frame, overlay, overlay_frame]
-for tl, g0, g1 in L["segs"]:
-    g = g0
-    while g < g1:
-        part = max(p for p in G.parts if g >= S[p])
-        e = min(g1, S[part] + N[part])
-        spine.append([tl + g - g0, e - g, "clip", part, g - S[part], ovl.get(g0), g - g0]); g = e
-for tl, n in L["gaps"]:
-    spine.append([tl, n, "gap", None, 0, None, 0])
-spine.sort()
+spine = [[tl, n, kind, part, src, ovl.get(g0), of] for tl, n, kind, part, src, g0, of in cut.pieces(G, L)]
 kids = {i: [] for i in range(len(spine))}
 for i, (tl, n, kind, part, src, ov, of) in enumerate(spine):
     if ov:

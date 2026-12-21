@@ -448,6 +448,7 @@ class App:
                                               "footer", "work", "output", "pbp", "achtel")}
         self.gpu = tk.BooleanVar(value=True)
         self.force = tk.BooleanVar(value=False)
+        self.video = tk.BooleanVar(value=True)
 
         bar = ttk.Frame(root, padding=6); bar.pack(fill="x")
         ttk.Label(bar, text="Spiel-Ordner").pack(side="left")
@@ -588,6 +589,7 @@ class App:
         self.b_prev = ttk.Button(bf, text="Probeclip…", command=self.run_preview); self.b_prev.pack(side="left")
         self.b_stop = ttk.Button(bf, text="■ Abbrechen", command=self.stop, state="disabled"); self.b_stop.pack(side="left", padx=6)
         ttk.Checkbutton(bf, text="Alles neu berechnen", variable=self.force).pack(side="left", padx=12)
+        ttk.Checkbutton(bf, text="② rendert gleich das fertige Video (MP4)", variable=self.video).pack(side="left")
         ttk.Button(bf, text="Ausgabeordner öffnen", command=lambda: self.gdir and open_path(self.cur_output())).pack(side="right")
         pw = ttk.PanedWindow(f, orient="vertical"); pw.pack(fill="both", expand=True, pady=8)
         self.st = ttk.Treeview(pw, columns=("s", "t"), show="tree headings", height=10)
@@ -842,7 +844,7 @@ class App:
         if not self.gdir or not (self.gdir / "game.json").exists() or mode == "preview": return
         try:
             args = [str(self.gdir), "--list"]
-            if mode == "finish": args += ["--finish", "x.edl"]
+            if mode == "finish": args += ["--finish", "x.edl"] + ([] if self.video.get() else ["--no-video"])
             r = subprocess.run([PY, str(BB / "run.py"), *args], capture_output=True, text=True, encoding="utf-8",
                                errors="replace", cwd=BB, env=dict(os.environ, PYTHONIOENCODING="utf-8"), **NOWIN)
             for line in r.stdout.splitlines():
@@ -949,7 +951,7 @@ class App:
         if not self.gdir: return
         f = filedialog.askopenfilename(parent=self.root, title="Marker-EDL aus Resolve (grün/rot = Achtel, gelb/blau = Körbe Heim/Gast)",
                                        initialdir=str(self.cur_output()), filetypes=[("EDL", "*.edl"), ("Alle", "*.*")])
-        if f: self.start(["--finish", f], "finish")
+        if f: self.start(["--finish", f] + ([] if self.video.get() else ["--no-video"]), "finish")
 
     def run_preview(self):
         if not self.parts: return

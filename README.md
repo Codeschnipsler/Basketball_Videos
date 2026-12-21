@@ -87,7 +87,10 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    Fehlen Wechsel im Spielbericht, entfällt die Spalte Minuten.
    Die Einblendungen entstehen in ②; gelöschte oder veraltete werden dort neu erzeugt.
    Intro: Datum (`"date"`) und Wettbewerb (`"event"`, z. B. „U12 Kreisliga“) aus `game.json`, wenn gesetzt.
-10. **Endkontrolle in Resolve:** `<Titel> 2 Final.fcpxml` importieren, Marker-EDL als Timeline-Marker
+   Zum Schluss rendert ② dieselbe Timeline direkt als **`<Titel> Final.mp4`** (H.264/AAC, mit GPU
+   `h264_nvenc`, sonst `libx264`) – fertig zum Hochladen, ohne Resolve. Ausschalten: Häkchen
+   „② rendert gleich das fertige Video“ im Reiter Ausführen bzw. `--no-video`. Unverändert = kein neues Rendern.
+10. **Endkontrolle** im fertigen MP4 – oder in Resolve: `<Titel> 2 Final.fcpxml` importieren, Marker-EDL als Timeline-Marker
    dazu (Rechtsklick → Timelines → Importieren → Timeline-Marker aus EDL). Passt alles: direkt rendern.
    Sonst Marker in dieser Timeline verschieben/umfärben, als EDL exportieren und ② erneut – die EDL der
    fertigen Timeline wird an ihrem Namen („<Titel> 2 Final …“) erkannt und richtig zurückgerechnet. Ein

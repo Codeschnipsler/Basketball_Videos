@@ -8,7 +8,8 @@
   python bb/run.py GAME --preview PART T [DUR]   camera test clip (default 60 s) from source
                                          time T -> work/preview_<PART>.mp4
   options: --force (redo everything), --redo STAGE[,STAGE] (e.g. --redo cam1,render1),
-           --only STAGE[,STAGE] (e.g. --only dbb: just read the screenshots), --list
+           --only STAGE[,STAGE] (e.g. --only dbb: just read the screenshots), --list,
+           --no-video (finish without rendering the final MP4)
 
 Every stage is skipped if its outputs exist and nothing it depends on (input files, the
 relevant part of game.json) has changed since the last run - so after an abort or a change
@@ -33,7 +34,7 @@ class Stage:
         return hashlib.sha256(s.encode()).hexdigest()
 
 
-def stages(G, mode="check", edl=None, preview=None):
+def stages(G, mode="check", edl=None, preview=None, video=True):
     S, w, o = [], G.w, G.o
     gd = G.dir
     parts = list(G.parts)
@@ -90,6 +91,11 @@ def stages(G, mode="check", edl=None, preview=None):
         S.append(Stage("fcpxml", "Fertige Timeline (geschnitten, mit Overlays und Einblendungen)", ["fcpxml.py", gd],
                        [o(f"{G.title} 2 Final.fcpxml")], ev + sorted(G.output.glob("Scoreboard_*.mov"))
                        + sorted(G.output.glob("Statistik/*.mov")), [G.title, G.pname, str(G.output), time.time()]))      # always (quick)
+        if video:
+            S.append(Stage("video", "Fertiges Video rendern (MP4, H.264)", ["final.py", gd], [o(f"{G.title} Final.mp4")],
+                           ev + [o(f"Spiel_Teil{p}_2D.mp4") for p in G.parts]
+                           + sorted(f for f in G.output.glob("Scoreboard_*.mov") if "_in_Arbeit" not in f.name)
+                           + sorted(G.output.glob("Statistik/*.mov")), [G.title, G.pname, G.gpu, "f1"]))
     return S
 
 
@@ -153,11 +159,12 @@ def main(argv):
         del argv[j:j + 1 + (3 if len(rest) > 2 and not rest[2].startswith("--") else 2)]
     force = "--force" in argv; argv = [a for a in argv if a != "--force"]
     only_list = "--list" in argv; argv = [a for a in argv if a != "--list"]
+    video = "--no-video" not in argv; argv = [a for a in argv if a != "--no-video"]
     G = game.load(argv[0])
     mode = "finish" if edl else "preview" if pv else "check"
     if edl:
         edl = str(Path(edl).resolve())
-    S = stages(G, mode, edl, pv)
+    S = stages(G, mode, edl, pv, video)
     if only:
         S = [s for s in S if s.name in only.split(",")]
         if not S:
@@ -207,7 +214,8 @@ def main(argv):
                     f"importieren (Start-Timecode 00:00:00:00) und Marker setzen: grün = {G.pname} Beginn, "
                     f"rot = Ende, gelb = Korb {G.home.short}, blau = Korb {G.away.short} (jeder Freiwurf ein Marker). "
                     f"Dann Timeline-Marker als EDL exportieren und 'Marker übernehmen' wählen.",
-           "finish": f"== FERTIG. In Resolve '{G.title} 2 Final.fcpxml' importieren (schon geschnitten: Intro, "
+           "finish": (f"== FERTIG: {G.o(G.title + ' Final.mp4')} (H.264, fertig zum Hochladen). Zur Kontrolle bzw. für "
+                      f"Änderungen in Resolve: " if video else "== FERTIG. ") + f"In Resolve '{G.title} 2 Final.fcpxml' importieren (schon geschnitten: Intro, "
                      f"{G.pname}, Statistik, Endstand) und '{G.title} 2 Final Kontroll-Marker.edl' als Timeline-Marker dazu. Rosa = übrige "
                      f"Marker, 'PRÜFEN' = Korb ohne Marker (geschätzt). Korrektur: Marker verschieben/umfärben, als EDL "
                      f"exportieren und erneut 'Marker übernehmen' - sonst direkt rendern.",

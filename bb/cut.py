@@ -61,6 +61,21 @@ def layout(G, P):
     return dict(segs=segs, gaps=gaps, cards=cards, total=total, N=N, S=S, gs=gs)
 
 
+def pieces(G, L):
+    """the timeline's base track in order: [tl, n, "clip", part, src_frame, g0 of its segment, frame in
+    the segment] - clips split at the part boundaries - and [tl, n, "gap", None, 0, None, 0]"""
+    N, S, _ = starts(G)
+    out = []
+    for tl, g0, g1 in L["segs"]:
+        g = g0
+        while g < g1:
+            part = max(p for p in G.parts if g >= S[p])
+            e = min(g1, S[part] + N[part])
+            out.append([tl + g - g0, e - g, "clip", part, g - S[part], g0, g - g0]); g = e
+    out += [[tl, n, "gap", None, 0, None, 0] for tl, n in L["gaps"]]
+    return sorted(out, key=lambda x: x[0])
+
+
 def g2tl(L, g):
     for tl, g0, g1 in L["segs"]:
         if g0 <= g < g1:
