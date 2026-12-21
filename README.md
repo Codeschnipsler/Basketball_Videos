@@ -78,7 +78,9 @@ beim ersten Lauf herunter). Start: **`Basketball.bat`** doppelklicken.
    Alles vor dem ersten grünen Marker und zwischen rotem und nächstem grünen Marker ist herausgeschnitten;
    der Schnitt liegt verdeckt unter der Statistik-Einblendung (sie beginnt am roten Marker, das nächste
    Achtel erscheint genau am grünen Marker). Dazu `<Titel> Marker.edl` in denselben Farben.
-   Ohne `achtel.json` kommen Punkte und Fouls der Spieler aus dem Spielbericht (ohne Spielminuten).
+   Ohne `achtel.json` kommen Punkte und Fouls der Spieler aus dem Spielbericht, die Spielminuten aus den
+   Wechseln (`SUB_IN`/`SUB_OUT`, U12: wer eingewechselt und nicht ausgewechselt wird, spielt das ganze Achtel).
+   Fehlen Wechsel im Spielbericht, entfällt die Spalte Minuten.
    Die Einblendungen entstehen in ②; gelöschte oder veraltete werden dort neu erzeugt.
    Intro: Datum (`"date"`) und Wettbewerb (`"event"`, z. B. „U12 Kreisliga“) aus `game.json`, wenn gesetzt.
 10. **Endkontrolle in Resolve:** `<Titel> Timeline.fcpxml` importieren, Marker-EDL als Timeline-Marker

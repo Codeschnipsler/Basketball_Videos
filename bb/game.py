@@ -250,15 +250,44 @@ class Game:
                 if r["event"] == "FOUL" and (r.get("team") or "").strip().casefold() == self.own.short.casefold():
                     m = re.match(r"#?(\d+)", (r.get("player") or "").strip())
                     if m: fouls.setdefault(str(r["period"]), set()).add(m.group(1))
+        mins = self.minutes() if self.pbp.exists() else {}
         for k in range(1, self.nper + 1):
             k = str(k)
             if A["players"].get(k): continue
-            pp = {}
+            pp = {no: 0 for no in mins.get(k, {})}
             for kk, t, no, pts in sc:
                 if kk == k and t == self.own.short: pp[no] = pp.get(no, 0) + pts
             for no in fouls.get(k, ()): pp.setdefault(no, 0)
-            if pp: A["players"][k] = [[no, None, pts] for no, pts in pp.items()]
+            m = mins.get(k)
+            if pp: A["players"][k] = [[no, None if m is None else clock_str(m.get(no, self.plen)), pts]
+                                      for no, pts in pp.items()]
         return A
+
+    def minutes(self):
+        """playing time of the own team's players per period from the substitutions in the report:
+        on from SUB_IN (or the period start) until SUB_OUT (or the period end) - in U12 games a player
+        stays on for the whole period unless injured. {period: {number: seconds}}, only periods with
+        substitution entries of the own team"""
+        IN = {"sub_in", "in", "ein", "einwechslung"}; OUT = {"sub_out", "out", "aus", "auswechslung"}
+        own = self.own.short.casefold()
+        on, res = {}, {}
+        for r in self.read_pbp():
+            ev = (r.get("event") or "").strip().casefold()
+            if ev not in IN | OUT or (r.get("team") or "").strip().casefold() != own: continue
+            m = re.match(r"#?(\d+)", (r.get("player") or "").strip())
+            if not m: continue
+            k, no = str(r["period"]), m.group(1)
+            try: c = secs(r["clock_remaining"])
+            except Exception: continue
+            per, P = on.setdefault(k, {}), res.setdefault(k, {})
+            if ev in IN:
+                per[no] = c
+            else:
+                P[no] = P.get(no, 0) + per.pop(no, self.plen) - c
+        for k, per in on.items():
+            for no, c in per.items():
+                res[k][no] = res[k].get(no, 0) + c
+        return {k: {no: round(v) for no, v in P.items()} for k, P in res.items()}
 
     def kader(self):
         """squad per team, derived from the game report - only players who played:

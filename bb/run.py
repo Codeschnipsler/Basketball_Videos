@@ -52,7 +52,7 @@ def stages(G, mode="check", edl=None, preview=None):
         if dbb:
             shots = dbbread.screenshots(G)
             S.append(Stage("dbb", f"Spielbericht aus {len(shots)} Screenshots lesen (Claude API)", ["dbbread.py", gd],
-                           [G.pbp], shots, [*G.tab_shorts, G.nper]))
+                           [G.pbp], shots, [*G.tab_shorts, G.nper, "subs"]))
         for p in parts:
             S.append(Stage(f"det{p}", f"Personen erkennen, Teil {p} (GPU, lange)", ["detect.py", gd, p], [w(f"v{p}.npz")],
                            [G.parts[p]["video"]], [G.lens(p)[:2]]))

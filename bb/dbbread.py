@@ -13,7 +13,7 @@ from pathlib import Path
 import game
 
 MODEL = "claude-opus-5-5"
-EVENTS = ["2PT", "3PT", "FT", "FOUL"]
+EVENTS = ["2PT", "3PT", "FT", "FOUL", "SUB_IN", "SUB_OUT"]
 IMG_EXT = {".png", ".jpg", ".jpeg", ".webp"}
 
 
@@ -92,11 +92,13 @@ overlap (scrolled lists) - include every event exactly once.
 Extract:
 1. events: the complete play-by-play ("Spielverlauf"/"Liveticker"), in chronological order (first event
    of period 1 first). One entry per made field goal (2PT, 3PT), per made free throw (FT - each made free
-   throw is its own entry, two made free throws = two entries) and per foul (FOUL). Missed shots,
-   substitutions, timeouts are not included. clock_remaining is the remaining time in the period as mm:ss,
+   throw is its own entry, two made free throws = two entries), per foul (FOUL) and per substitution of
+   either team: SUB_IN for a player coming on ("Einwechslung", also the line-up entries at the start of a
+   period if the app lists them), SUB_OUT for a player going off ("Auswechslung"); a substitution of two
+   players = one SUB_OUT and one SUB_IN. Missed shots and timeouts are not included. clock_remaining is the remaining time in the period as mm:ss,
    as shown. team is "{G.home.short}" or "{G.away.short}" (map the team names/logos shown in the app).
    player as "#<number> <name>" as shown (name may be empty). score_home/score_away is the score after the
-   event (for fouls: the unchanged score).
+   event (for fouls and substitutions: the unchanged score).
 2. periods: for every period the points of both teams scored in that period (not cumulative), and - if a
    statistics screenshot per period exists - the players of {own.full or own.name} ({own.short}) who played
    in that period (minutes > 0) with number, name, minutes played (m:ss) and points; otherwise an empty
