@@ -53,7 +53,7 @@ def stages(G, mode="check", edl=None, preview=None, video=True):
         if dbb:
             shots = dbbread.screenshots(G)
             S.append(Stage("dbb", f"Spielbericht aus {len(shots)} Screenshots lesen (Claude API)", ["dbbread.py", gd],
-                           [G.pbp], shots, [*G.tab_shorts, G.nper, "subs"]))
+                           [G.pbp], shots, ["subs"]))
         for p in parts:
             S.append(Stage(f"det{p}", f"Personen erkennen, Teil {p} (GPU, lange)", ["detect.py", gd, p], [w(f"v{p}.npz")],
                            [G.parts[p]["video"]], [G.lens(p)[:2]]))
@@ -171,8 +171,9 @@ def main(argv):
         S = [s for s in S if s.name in only.split(",")]
         if not S:
             if "dbb" in only.split(","):
-                print("== Eigene oder von Hand geänderte Spielbericht-CSV vorhanden (bzw. keine Screenshots) - "
-                      "es wird nichts ausgelesen.", flush=True); return 0
+                print("== Nichts auszulesen: Spielbericht ist schon aus diesen Screenshots gelesen (bzw. eigene oder "
+                      "von Hand geänderte CSV, oder keine Screenshots). Für ein neues Auslesen pbp.csv umbenennen.",
+                      flush=True); return 0
             print("FEHLER: kein passender Schritt für --only", only, flush=True); return 2
     if only_list:
         for s in S: print(f"{s.name:10s} {s.label}")

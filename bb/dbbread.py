@@ -31,13 +31,25 @@ def screenshots(G):
 
 
 def needed(G):
-    """True if the play-by-play has to come from the screenshots."""
-    if not screenshots(G):
+    """True if the play-by-play has to come from the screenshots: pbp.csv is missing, or it was read
+    by this script, not edited since, and screenshots were added or changed after that reading.
+    (Changing the settings - periods, team codes - does not cause a new, paid reading.)"""
+    shots = screenshots(G)
+    if not shots:
         return False
     if not G.pbp.exists():
         return True
     s = sidecar(G)
-    return s.exists() and json.loads(s.read_text()).get("pbp_sha256") == digest(G.pbp)
+    if not s.exists() or json.loads(s.read_text()).get("pbp_sha256") != digest(G.pbp):
+        return False                              # own CSV or edited by hand
+    old = json.loads(s.read_text()).get("shots")
+    if old is not None:                           # Windows keeps the mtime when copying: compare names/sizes
+        return old != shot_key(shots)
+    return max(p.stat().st_mtime for p in shots) > s.stat().st_mtime
+
+
+def shot_key(shots):
+    return [[p.name, p.stat().st_size] for p in shots]
 
 
 def schema(G):
@@ -195,7 +207,7 @@ def write(G, data):
     with open(G.pbp, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=["period", "clock_remaining", "team", "event", "player", "score_home", "score_away"])
         w.writeheader(); w.writerows(ev)
-    sidecar(G).write_text(json.dumps({"pbp_sha256": digest(G.pbp)}))
+    sidecar(G).write_text(json.dumps({"pbp_sha256": digest(G.pbp), "shots": shot_key(screenshots(G))}))
     A = {"_quelle": "DBB Scores App, Screenshots, ausgelesen mit Claude (dbbread.py)",
          "score": {str(p["period"]): [p["score_home"], p["score_away"]] for p in sorted(data["periods"], key=lambda p: p["period"])},
          "players": {str(p["period"]): [[x["number"].lstrip("#"), x["minutes"], x["points"]]
