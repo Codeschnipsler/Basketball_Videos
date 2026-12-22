@@ -54,6 +54,18 @@ for i in range(n):
     pitch_t[i] = fp.min()               # lowest foot in the image (nearest player)
 
 
+if np.isnan(yaw_lo).all():                         # nothing usable: say why instead of a numpy error
+    on = sum(len(f[0]) for f in fys if f is not None)
+    fr = len(np.unique(dets[:, 0])) if len(dets) else 0
+    why = ("das Video ist leer oder kaputt (z. B. Aussetzer der Speicherkarte) - Video im Player prüfen"
+           if len(dets) == 0 else
+           "keine Person steht im Spielfeld-Polygon - Halle einrichten prüfen: Spielfeld-Ecken und Linse "
+           "(vorne/hinten) passen nicht zu diesem Video" if on == 0 else
+           "nie zwei Spieler gleichzeitig auf dem Feld - Video sehr kurz oder Spielfeld-Polygon zu klein")
+    sys.exit(f"FEHLER Teil {part}: {n} Bilder ({n / fps / 60:.1f} min), Personen in {fr} Bildern erkannt "
+             f"({len(dets)} insgesamt, {on} davon im Spielfeld).\n  Vermutlich {why}.")
+
+
 def fill(a):
     idx = np.arange(len(a)); ok = ~np.isnan(a)
     return np.interp(idx, idx[ok], a[ok])
