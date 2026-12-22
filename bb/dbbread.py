@@ -152,6 +152,8 @@ def check(G, data):
     """plausibility checks -> list of German messages"""
     P = game.POINTS
     out = []
+    note = G.periods_note(data["events"])
+    if note: out.append(note)
     ev = sorted(data["events"], key=lambda r: (r["period"], -game.secs(r["clock_remaining"])))
     if ev != data["events"]:
         out.append("Reihenfolge der Ereignisse war nicht chronologisch (sortiert nach Abschnitt und Uhr).")

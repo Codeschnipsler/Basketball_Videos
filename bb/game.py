@@ -217,6 +217,24 @@ class Game:
     def read_pbp(self):
         return list(csv.DictReader(open(self.pbp, encoding="utf-8-sig")))
 
+    def periods_note(self, rows=None):
+        """the report's periods against game.json: message if they differ (e.g. U14 with 4 x 10 min quarters
+        but the default 8 x 5 min), else None"""
+        rows = rows if rows is not None else (self.read_pbp() if self.pbp.exists() else [])
+        ks, top = set(), 0
+        for r in rows:
+            try:
+                ks.add(int(r["period"])); top = max(top, secs(r["clock_remaining"]))
+            except (ValueError, KeyError, TypeError):
+                pass
+        if not ks: return None
+        n = max(ks); mins = round(top / 60)
+        if n <= self.nper and top <= self.plen + 1: return None
+        return (f"Der Spielbericht hat {n} Abschnitte mit bis zu {mins} min auf der Uhr, eingestellt sind "
+                f"{self.nper} x {self.plen / 60:g} min {self.pname}. Bitte im Reiter Spiel unter 'Spielabschnitte' "
+                f"anpassen (z. B. U14: 4 x 10 min Viertel) und speichern - die Daten selbst sind in Ordnung, "
+                f"neu auslesen ist nicht nötig.")
+
     def scoring(self):
         """scoring entries of the report: (period, team, player number, points); an entry that changes
         neither score is a duplicate and left out"""

@@ -103,6 +103,8 @@ def preflight(G, mode):
     err, warn = [], []
     if G.shorts_note:
         warn.append(G.shorts_note)
+    if G.periods_note():                           # ① may render on; the markers and ② need it right
+        (err if mode == "finish" else warn).append(G.periods_note())
     if not shutil.which("ffmpeg"):
         err.append("ffmpeg nicht gefunden (PATH)")
     for p, pt in G.parts.items():
